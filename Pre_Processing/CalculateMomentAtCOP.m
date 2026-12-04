@@ -1,4 +1,3 @@
-
 function MomentResults = CalculateMomentAtCOP(FilteredForcePlateData, ActivePlateNames, ConditionNames)
 
     CutoffFrequency = 10; % Hz
@@ -25,74 +24,79 @@ function MomentResults = CalculateMomentAtCOP(FilteredForcePlateData, ActivePlat
             MomentLocalRaw = Data.MomentLocal;
             COPLocalRaw = Data.COPLocal;
 
+            % Filter design (a usar CutoffFrequency = 10 Hz e FilterOrder = 2)
+            [bMoment, aMoment] = butter(FilterOrder, CutoffFrequency/(Fs/2), 'low');
+            [bCOP, aCOP]       = butter(FilterOrder, CutoffFrequency/(Fs/2), 'low');
 
-% Filter design
-[bMoment,aMoment] = butter(2,20/(Fs/2),'low');
-[bCOP,aCOP] = butter(2,10/(Fs/2),'low');
+            % Original local data
+            MomentLocalFiltered = MomentLocalRaw;
+            COPLocalFiltered = COPLocalRaw;
 
-% Original local data
-MomentLocalFiltered = MomentLocalRaw;
-COPLocalFiltered = COPLocalRaw;
+            % Identify individual contact intervals
+            Transitions = diff([false; Contact; false]);
 
-% Identify individual contact intervals
-Transitions = diff([false; Contact; false]);
+            StartFrames = find(Transitions == 1);
+            EndFrames = find(Transitions == -1)-1;
 
-StartFrames = find(Transitions == 1);
-EndFrames = find(Transitions == -1)-1;
+            % Mínimo técnico exigido pelo filtfilt para FilterOrder = 2 (3 * 3 = 9 amostras)
+            MinSamples = 3 * (FilterOrder + 1);
 
-MinSamples = 30;
+            for k = 1:numel(StartFrames)
 
-for k = 1:numel(StartFrames)
+                FirstFrame = StartFrames(k);
+                LastFrame = EndFrames(k);
 
-    FirstFrame = StartFrames(k);
-    LastFrame = EndFrames(k);
+                IntervalLength = LastFrame-FirstFrame+1;
 
-    IntervalLength = LastFrame-FirstFrame+1;
+                if IntervalLength >= MinSamples
 
-    if IntervalLength >= MinSamples
+                    % Filter moments at CutoffFrequency (10 Hz)
+                    MomentLocalFiltered(FirstFrame:LastFrame,:) = ...
+                        filtfilt(bMoment, aMoment, ...
+                        MomentLocalRaw(FirstFrame:LastFrame,:));
 
-        % Filter moments at 20 Hz
-        MomentLocalFiltered(FirstFrame:LastFrame,:) = ...
-            filtfilt(bMoment,aMoment, ...
-            MomentLocalRaw(FirstFrame:LastFrame,:));
+                    % Filter COP at CutoffFrequency (10 Hz)
+                    COPLocalFiltered(FirstFrame:LastFrame,:) = ...
+                        filtfilt(bCOP, aCOP, ...
+                        COPLocalRaw(FirstFrame:LastFrame,:));
 
-        % Filter COP at 10 Hz
-        COPLocalFiltered(FirstFrame:LastFrame,:) = ...
-            filtfilt(bCOP,aCOP, ...
-            COPLocalRaw(FirstFrame:LastFrame,:));
+                else
+                    % Intervalos demasiado curtos para filtrar são ruído/toques espúrios
+                    Contact(FirstFrame:LastFrame) = false;
+                end
+            end
 
-    end
-end
+            % Convert filtered global force back to local coordinates
+            ForceGlobalFiltered = Data.ForceFiltered;
 
-% Convert filtered global force back to local coordinates
-ForceGlobalFiltered = Data.ForceFiltered;
+            ForceLocalFiltered = [ ...
+                -ForceGlobalFiltered(:,2), ...
+                -ForceGlobalFiltered(:,1), ...
+                ForceGlobalFiltered(:,3)];
 
-ForceLocalFiltered = [ ...
-    -ForceGlobalFiltered(:,2), ...
-    -ForceGlobalFiltered(:,1), ...
-    ForceGlobalFiltered(:,3)];
+            % Convert COP from mm to m
+            COPLocalFiltered_m = COPLocalFiltered/1000;
 
-% Convert COP from mm to m
-COPLocalFiltered_m = COPLocalFiltered/1000;
+            % Calculate moment at COP
+            PositionCrossForce = cross( ...
+                COPLocalFiltered_m,ForceLocalFiltered,2);
 
-% Calculate moment at COP
-PositionCrossForce = cross( ...
-    COPLocalFiltered_m,ForceLocalFiltered,2);
+            MomentAtCOPLocal = ...
+                MomentLocalFiltered-PositionCrossForce;
 
-MomentAtCOPLocal = ...
-    MomentLocalFiltered-PositionCrossForce;
+            % Transform axial moment to global coordinates
+            MomentAtCOPGlobal = [ ...
+                MomentAtCOPLocal(:,2), ...
+                MomentAtCOPLocal(:,1), ...
+                -MomentAtCOPLocal(:,3)];
 
-% Transform axial moment to global coordinates
-MomentAtCOPGlobal = [ ...
-    MomentAtCOPLocal(:,2), ...
-    MomentAtCOPLocal(:,1), ...
-    -MomentAtCOPLocal(:,3)];
-
-% Zero values outside contact
-MomentLocalFiltered(~Contact,:) = 0;
-COPLocalFiltered(~Contact,:) = 0;
-MomentAtCOPLocal(~Contact,:) = 0;
-MomentAtCOPGlobal(~Contact,:) = 0;
+            % Zero values outside contact
+            ForceGlobalFiltered(~Contact,:) = 0;
+            ForceLocalFiltered(~Contact,:) = 0;
+            MomentLocalFiltered(~Contact,:) = 0;
+            COPLocalFiltered(~Contact,:) = 0;
+            MomentAtCOPLocal(~Contact,:) = 0;
+            MomentAtCOPGlobal(~Contact,:) = 0;
 
             % Select relevant out-of-plane moment
             switch lower(Condition)
@@ -115,6 +119,7 @@ MomentAtCOPGlobal(~Contact,:) = 0;
             % Store results
             MomentResults.(Condition).(Plate).Time = Time;
             MomentResults.(Condition).(Plate).Contact = Contact;
+            MomentResults.(Condition).(Plate).ForceFiltered = ForceGlobalFiltered;
 
             MomentResults.(Condition).(Plate).MomentLocalFiltered = ...
                 MomentLocalFiltered;
