@@ -1,30 +1,14 @@
 
 function CompareForcePlateSignals( ...
-    OriginalData, FilteredData, ConditionName, PlateNames)
+    OriginalData, FilteredData, ConditionName, PlateNames, OutputFolder)
 
-%% Signals to compare
+if nargin < 5
+    OutputFolder = '';
+end
 
-SignalNames = {
-    'Force_X'
-    'Force_Y'
-    'Force_Z'
-    'Moment_X'
-    'Moment_Y'
-    'Moment_Z'
-    'COP_X'
-    'COP_Y'
-};
-
-SignalLabels = {
-    'Force X'
-    'Force Y'
-    'Force Z'
-    'Moment X'
-    'Moment Y'
-    'Moment Z'
-    'COP X'
-    'COP Y'
-};
+if ~isempty(OutputFolder) && ~isfolder(OutputFolder)
+    mkdir(OutputFolder);
+end
 
 %% Compare each selected platform
 
@@ -32,68 +16,129 @@ for p = 1:numel(PlateNames)
 
     PlateName = PlateNames{p};
 
+    if ~isfield(OriginalData, PlateName) || ...
+            ~isfield(FilteredData, PlateName)
+        error('Missing raw or filtered data for %s - %s.', ...
+            ConditionName, PlateName);
+    end
+
     OriginalPlate = OriginalData.(PlateName);
     FilteredPlate = FilteredData.(PlateName);
 
     DataOriginal = OriginalPlate.Data;
-    DataFiltered = FilteredPlate.FilteredData;
-
     ColumnNames = string(OriginalPlate.ColumnNames);
-
-    TimeColumn = find(ColumnNames == "Time",1);
+    TimeColumn = find(ColumnNames == "Time", 1);
+    if isempty(TimeColumn)
+        error('Time column is missing for %s - %s.', ...
+            ConditionName, PlateName);
+    end
     Time = DataOriginal(:,TimeColumn);
+
+    if numel(Time) ~= numel(FilteredPlate.Time) || ...
+            any(abs(Time(:) - FilteredPlate.Time(:)) > 1e-8)
+        error('Raw and filtered time vectors differ for %s - %s.', ...
+            ConditionName, PlateName);
+    end
+
+    Contact = logical(FilteredPlate.Contact(:));
+    if numel(Contact) ~= numel(Time)
+        error('Contact vector has the wrong length for %s - %s.', ...
+            ConditionName, PlateName);
+    end
+
+    MomentColumns = [ ...
+        find(ColumnNames == "Moment_X", 1), ...
+        find(ColumnNames == "Moment_Y", 1), ...
+        find(ColumnNames == "Moment_Z", 1)];
+    if numel(MomentColumns) ~= 3 || any(MomentColumns == 0) || ...
+            ~isfield(FilteredPlate, 'MomentFilteredLocal')
+        error('Raw or filtered moment data are missing for %s - %s.', ...
+            ConditionName, PlateName);
+    end
+
+    RawMomentLocal = DataOriginal(:,MomentColumns);
+    RawCOPGlobal = FilteredPlate.COPGlobal;
+    FilteredCOP = FilteredPlate.COPFiltered;
+    RawCOPGlobal(~Contact,:) = NaN;
+    FilteredCOP(~Contact,:) = NaN;
+
+    RawSignals = { ...
+        FilteredPlate.ForceGlobal(:,1), ...
+        FilteredPlate.ForceGlobal(:,2), ...
+        FilteredPlate.ForceGlobal(:,3), ...
+        RawMomentLocal(:,1), ...
+        RawMomentLocal(:,2), ...
+        RawMomentLocal(:,3), ...
+        RawCOPGlobal(:,1), ...
+        RawCOPGlobal(:,2)};
+    FilteredSignals = { ...
+        FilteredPlate.ForceFiltered(:,1), ...
+        FilteredPlate.ForceFiltered(:,2), ...
+        FilteredPlate.ForceFiltered(:,3), ...
+        FilteredPlate.MomentFilteredLocal(:,1), ...
+        FilteredPlate.MomentFilteredLocal(:,2), ...
+        FilteredPlate.MomentFilteredLocal(:,3), ...
+        FilteredCOP(:,1), ...
+        FilteredCOP(:,2)};
+    SignalLabels = { ...
+        'Force X (global)', 'Force Y (global)', 'Force Z (global)', ...
+        'Moment X (plate local)', 'Moment Y (plate local)', ...
+        'Moment Z (plate local)', ...
+        'COP X (global, contact only)', ...
+        'COP Y (global, contact only)'};
+    YLabels = { ...
+        'Force (N)', 'Force (N)', 'Force (N)', ...
+        'Moment (N m)', 'Moment (N m)', 'Moment (N m)', ...
+        'COP (mm)', 'COP (mm)'};
 
     %% Create figure
 
     Figure = figure( ...
         'Name',[ConditionName ' - ' PlateName], ...
-        'Color','w');
+        'Color','w', ...
+        'WindowState','maximized');
 
     Tiled = tiledlayout(Figure,4,2, ...
         'TileSpacing','compact', ...
         'Padding','compact');
 
-    title(Tiled,[ConditionName ' - ' PlateName ...
-        ' | Original vs Filtered']);
+    title(Tiled,sprintf( ...
+        ['%s - %s | Raw vs filtered (force %.1f Hz; ' ...
+        'moment %.1f Hz; CoP %.1f Hz)'], ...
+        ConditionName, PlateName, ...
+        FilteredPlate.FilteringInfo.ForceCutoff, ...
+        FilteredPlate.FilteringInfo.MomentCutoff, ...
+        FilteredPlate.FilteringInfo.COPCutoff));
 
     %% Plot each signal
 
-    for i = 1:numel(SignalNames)
+    for i = 1:numel(SignalLabels)
 
-        SignalName = SignalNames{i};
+        Axes = nexttile(Tiled);
+        plot(Axes, Time, RawSignals{i}, ...
+            'Color',[0.55 0.55 0.55], 'LineWidth',0.9);
+        hold(Axes,'on');
+        plot(Axes, Time, FilteredSignals{i}, ...
+            'Color',[0.00 0.35 0.65], 'LineWidth',1.5);
 
-        Column = find(ColumnNames == SignalName,1);
+        xlabel(Axes,'Time (s)');
+        ylabel(Axes,YLabels{i});
+        title(Axes,SignalLabels{i},'Interpreter','none');
+        grid(Axes,'on');
+        box(Axes,'on');
+        set(Axes,'FontSize',10);
 
-        if isempty(Column)
-            continue;
+        if i == 1
+            legend(Axes,'Raw','Filtered','Location','best');
         end
 
-        OriginalSignal = DataOriginal(:,Column);
-        FilteredSignal = DataFiltered(:,Column);
+    end
 
-        nexttile;
-
-        plot(Time,OriginalSignal, ...
-            'Color',[0.65 0.65 0.65], ...
-            'LineWidth',0.9);
-
-        hold on;
-
-        plot(Time,FilteredSignal, ...
-            'k', ...
-            'LineWidth',1.3);
-
-        xlabel('Time (s)');
-        ylabel('Amplitude');
-
-        title(SignalLabels{i});
-
-        legend('Original','Filtered', ...
-            'Location','best');
-
-        grid on;
-        box on;
-
+    if ~isempty(OutputFolder)
+        OutputFile = fullfile(OutputFolder, ...
+            sprintf('%s_%s_RawVsFiltered.png', ConditionName, PlateName));
+        exportgraphics(Figure, OutputFile, 'Resolution', 200);
+        fprintf('Saved force-plate comparison: %s\n', OutputFile);
     end
 
 end

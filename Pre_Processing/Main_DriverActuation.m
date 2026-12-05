@@ -68,13 +68,23 @@ ActivePlateNames.Static = {'FP2'};
 ActivePlateNames.Gait = {'FP1', 'FP2', 'FP3'};
 ActivePlateNames.SLS = {'FP2', 'FP3'};
 
+ForcePlateConfiguration.Static.FP2 = 'BothFeet';
+
+ForcePlateConfiguration.Gait.FP1 = 'Left';
+ForcePlateConfiguration.Gait.FP2 = 'Right';
+ForcePlateConfiguration.Gait.FP3 = 'Left';
+
+ForcePlateConfiguration.SLS.FP2 = 'Right';
+ForcePlateConfiguration.SLS.FP3 = 'Left';
+
 ForcePlateCutoffFrequencies.Force = NaN;
-ForcePlateCutoffFrequencies.Moment = 20;
-ForcePlateCutoffFrequencies.COP = 10;
-% Dynamic force cutoffs are shared and selected by residual analysis;
-% CoP remains fixed at 10 Hz. The static force filter remains fixed.
-StaticForcePlateCutoffFrequencies = ForcePlateCutoffFrequencies;
-StaticForcePlateCutoffFrequencies.Force = 20;
+ForcePlateCutoffFrequencies.Moment = 10;
+ForcePlateCutoffFrequencies.COP = NaN;
+% Force: residual analysis over 1-45 Hz, noise band 25-40 Hz; max of
+% Fx/Fz for both feet. CoP: 1-20 Hz, noise band 10-18 Hz; max of both feet.
+% CoP gaps are filled before filtering; moments remain fixed at 10 Hz.
+StaticForcePlateCutoffFrequencies = struct( ...
+    'Force', 20, 'Moment', 10, 'COP', 10);
 
 % Adapt original field names to the names expected by the filter
 
@@ -98,11 +108,13 @@ FilteredForcePlateData.Static = FilterForcePlateData( ...
 
 FilteredForcePlateData.Gait = FilterForcePlateData( ...
     GaitForceData, 'Gait', ...
-    ActivePlateNames.Gait, ForcePlateCutoffFrequencies);
+    ActivePlateNames.Gait, ForcePlateCutoffFrequencies, ...
+    ForcePlateConfiguration.Gait);
 
 FilteredForcePlateData.SLS = FilterForcePlateData( ...
     SLSForceData, 'SLS', ...
-    ActivePlateNames.SLS, ForcePlateCutoffFrequencies);
+    ActivePlateNames.SLS, ForcePlateCutoffFrequencies, ...
+    ForcePlateConfiguration.SLS);
 
 save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
     'FilteredForcePlateData', 'ActivePlateNames');
@@ -122,20 +134,6 @@ save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
 % Original imported data in ExperimentalData remain unchanged.
 
 NTrim = 10;
-
-%% 5.1 COMPARE MOMENT CUTOFF CANDIDATES
-
-MomentCutoffCandidates = [20 15 10];
-MomentCutoffComparisonFolder = fullfile( ...
-    ResultsFolder, 'Moment_Cutoff_Comparison');
-
-CompareMomentCutoffs( ...
-    GaitForceData, 'Gait', ActivePlateNames.Gait, ...
-    MomentCutoffCandidates, NTrim, MomentCutoffComparisonFolder);
-
-CompareMomentCutoffs( ...
-    SLSForceData, 'SLS', ActivePlateNames.SLS, ...
-    MomentCutoffCandidates, NTrim, MomentCutoffComparisonFolder);
 
 [GaitMarkers, SLSMarkers, ...
  GaitMarkersFiltered, SLSMarkersFiltered, ...
@@ -194,18 +192,6 @@ fprintf('Force FP2: %d frames\n', ...
     numel(FilteredForcePlateData.Static.FP2.Time));
 
 fprintf('\n===========================================\n');
-
-
-%% 8. FORCE PLATE CONFIGURATION
-
-ForcePlateConfiguration.Static.FP2 = 'BothFeet';
-
-ForcePlateConfiguration.Gait.FP1 = 'Left';
-ForcePlateConfiguration.Gait.FP2 = 'Right';
-ForcePlateConfiguration.Gait.FP3 = 'Left';
-
-ForcePlateConfiguration.SLS.FP2 = 'Right';
-ForcePlateConfiguration.SLS.FP3 = 'Left';
 
 
 %% 9. EXPORT GROUND REACTION FORCES
@@ -331,21 +317,13 @@ SLSDriverData = CorrectTrunkHeightForFootContact( ...
     SLSOrientationResults, 'SLS');
 
 
-%% 18. VALIDATE AND PLOT DRIVERS
+%% 18. VALIDATE DRIVERS
 
 % Drivers are derived from the filtered marker data above. Do not apply
 % another filter after the kinematic drivers have been generated.
 
 ValidateDriverData(GaitDriverData, 'Gait');
 ValidateDriverData(SLSDriverData, 'SLS');
-
-GaitDriverFigure = PlotDriverData(GaitDriverData, 'Gait');
-SLSDriverFigure = PlotDriverData(SLSDriverData, 'SLS');
-
-exportgraphics(GaitDriverFigure, ...
-    fullfile(ResultsFolder, 'GaitDrivers.png'), 'Resolution', 300);
-exportgraphics(SLSDriverFigure, ...
-    fullfile(ResultsFolder, 'SLSDrivers.png'), 'Resolution', 300);
 
 
 %% 19. SAVE DRIVER DATA
