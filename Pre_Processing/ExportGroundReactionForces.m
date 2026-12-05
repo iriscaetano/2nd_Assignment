@@ -95,7 +95,6 @@ for c = 1:numel(Conditions)
                 Fy = Force(:,3);
 
                 X = COP(:,1);
-                Y = COP(:,3);
 
             case 'sls'
 
@@ -105,7 +104,6 @@ for c = 1:numel(Conditions)
                 Fy = Force(:,3);
 
                 X = COP(:,2);
-                Y = COP(:,3);
 
             otherwise
 
@@ -116,32 +114,30 @@ for c = 1:numel(Conditions)
         %% 3.4 Convert COP from mm to m
 
         X = X / 1000;
-        Y = Y / 1000;
+        Y = zeros(size(Time));
 
-        %% 3.5 Moment, force and COP outside contact
+        %% 3.5 Free moment, force and COP outside contact
 
-        % Plate moments are moments about the plate origin.
-        % They are not exported as free moments at the COP.
-
-        Moment = zeros(size(Time));
+        % MuboDAP's sagittal-plane free moment is zero. Plate-origin
+        % moments are already accounted for by the measured CoP.
+        FreeMoment = zeros(size(Time));
 
         Fx(~Contact) = 0;
         Fy(~Contact) = 0;
         X(~Contact)  = 0;
-        Y(~Contact)  = 0;
 
         %% 3.6 Absolute time (aligned with kinematic drivers)
 
         % Keep original Time (e.g., 10.29 s to 11.53 s) so MuboDAP does not extrapolate
         % Time = Time - Time(1);
 
-        %% 3.7 Assemble MuboDAP data
+        %% 3.7 Assemble [time, fx, fy, n, x, y] for MuboDAP
 
         ExportData = [ ...
             Time, ...
             Fx, ...
             Fy, ...
-            Moment, ...
+            FreeMoment, ...
             X, ...
             Y];
 

@@ -37,7 +37,6 @@ for i = 1:numel(PlateNames)
 
     SignalNames = {
         'Force_X','Force_Y','Force_Z',...
-        'Moment_X','Moment_Y','Moment_Z',...
         'COP_X','COP_Y','COP_Z'
     };
 

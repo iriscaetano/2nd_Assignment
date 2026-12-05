@@ -3,13 +3,11 @@ function PlotForcePlateSignals(ForcePlateData, ConditionName, PlateNames)
 
 SignalNames = {
     'Force_X','Force_Y','Force_Z',...
-    'Moment_X','Moment_Y','Moment_Z',...
     'COP_X','COP_Y','COP_Z'
 };
 
 YLabels = {
     'Force (local units)','Force (local units)','Force (local units)',...
-    'Moment (local units)','Moment (local units)','Moment (local units)',...
     'COP (local units)','COP (local units)','COP (local units)'
 };
 
@@ -37,7 +35,7 @@ for i = 1:numel(PlateNames)
 
         Signal = Data(:,Column);
 
-        subplot(3,3,j);
+        subplot(2,3,j);
 
         plot(Time,Signal,'k','LineWidth',1.1);
 

@@ -78,13 +78,10 @@ ForcePlateConfiguration.SLS.FP2 = 'Right';
 ForcePlateConfiguration.SLS.FP3 = 'Left';
 
 ForcePlateCutoffFrequencies.Force = NaN;
-ForcePlateCutoffFrequencies.Moment = 10;
 ForcePlateCutoffFrequencies.COP = NaN;
-% Force: residual analysis over 1-45 Hz, noise band 25-40 Hz; max of
-% Fx/Fz for both feet. CoP: 1-20 Hz, noise band 10-18 Hz; max of both feet.
-% CoP gaps are filled before filtering; moments remain fixed at 10 Hz.
-StaticForcePlateCutoffFrequencies = struct( ...
-    'Force', 20, 'Moment', 10, 'COP', 10);
+% NaN selects automatic, plate-specific residual analysis:
+% Force 1-45 Hz (noise 25-40 Hz); CoP 1-20 Hz (noise 10-18 Hz).
+% CoP gaps are filled before filtering. Plate-origin moments are not used.
 
 % Adapt original field names to the names expected by the filter
 
@@ -104,17 +101,15 @@ SLSForceData = struct( ...
 
 FilteredForcePlateData.Static = FilterForcePlateData( ...
     StaticForceData, 'Static', ...
-    ActivePlateNames.Static, StaticForcePlateCutoffFrequencies);
+    ActivePlateNames.Static, ForcePlateCutoffFrequencies);
 
 FilteredForcePlateData.Gait = FilterForcePlateData( ...
     GaitForceData, 'Gait', ...
-    ActivePlateNames.Gait, ForcePlateCutoffFrequencies, ...
-    ForcePlateConfiguration.Gait);
+    ActivePlateNames.Gait, ForcePlateCutoffFrequencies);
 
 FilteredForcePlateData.SLS = FilterForcePlateData( ...
     SLSForceData, 'SLS', ...
-    ActivePlateNames.SLS, ForcePlateCutoffFrequencies, ...
-    ForcePlateConfiguration.SLS);
+    ActivePlateNames.SLS, ForcePlateCutoffFrequencies);
 
 save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
     'FilteredForcePlateData', 'ActivePlateNames');
@@ -196,8 +191,9 @@ fprintf('\n===========================================\n');
 
 %% 9. EXPORT GROUND REACTION FORCES
 
-% Moments in the MuboDAP GRF files must be zero because
-% the measured plate moments are moments about the plate origin.
+% MuboDAP's sagittal-plane n is the free moment about the vertical axis.
+% The plate-origin moments are already represented by the exported CoP,
+% so n is zero to avoid applying the same effect twice.
 
 ExpectedMarkerTime.Gait = GaitMarkersFiltered.Time;
 ExpectedMarkerTime.SLS = SLSMarkersFiltered.Time;
