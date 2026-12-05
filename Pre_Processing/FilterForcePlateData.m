@@ -70,10 +70,13 @@ end
 if ~isscalar(UsedCutoffFrequencies.Force) || ...
         ~isfinite(UsedCutoffFrequencies.Force) || ...
         UsedCutoffFrequencies.Force <= 0 || ...
+        ~isscalar(UsedCutoffFrequencies.Moment) || ...
+        ~isfinite(UsedCutoffFrequencies.Moment) || ...
+        UsedCutoffFrequencies.Moment <= 0 || ...
         ~isscalar(UsedCutoffFrequencies.COP) || ...
         ~isfinite(UsedCutoffFrequencies.COP) || ...
         UsedCutoffFrequencies.COP <= 0
-    error('Force and CoP cutoff frequencies must be finite and positive.');
+    error('Force, moment, and CoP cutoff frequencies must be finite and positive.');
 end
 
 %% 2. Process each active force plate
@@ -132,6 +135,7 @@ for p = 1:numel(PlateNames)
     end
 
     if UsedCutoffFrequencies.Force >= Fs/2 || ...
+       UsedCutoffFrequencies.Moment >= Fs/2 || ...
        UsedCutoffFrequencies.COP >= Fs/2
 
         error('Cutoff frequency must be below Nyquist frequency.');
@@ -193,7 +197,21 @@ for p = 1:numel(PlateNames)
 
     end
 
-    %% 7. Prepare COP before filtering
+    %% 7. Filter plate moments in the local coordinate system
+
+    [bMoment,aMoment] = butter( ...
+        FilterOrder, ...
+        UsedCutoffFrequencies.Moment/(Fs/2), ...
+        'low');
+
+    MomentFilteredLocal = zeros(size(MomentLocal));
+
+    for c = 1:3
+        MomentFilteredLocal(:,c) = filtfilt( ...
+            bMoment, aMoment, MomentLocal(:,c));
+    end
+
+    %% 8. Prepare COP before filtering
 
     COPPrepared = COPGlobal;
     for c = 1:3
@@ -207,7 +225,7 @@ for p = 1:numel(PlateNames)
         end
     end
 
-    %% 8. Filter COP
+    %% 9. Filter COP
 
     [bCOP,aCOP] = butter( ...
         FilterOrder, ...
@@ -227,12 +245,12 @@ for p = 1:numel(PlateNames)
 
     end
 
-    %% 9. Combine global filtered data
+    %% 10. Combine filtered data used by the GRF pipeline
 
     FilteredData = [ForceFiltered, COPFiltered];
     OriginalGlobalData = [ForceGlobal, COPGlobal];
 
-    %% 10. Store results
+    %% 11. Store results
 
     FilteredForcePlateData.(PlateName).Time = Time;
 
@@ -254,6 +272,9 @@ for p = 1:numel(PlateNames)
     FilteredForcePlateData.(PlateName).MomentLocal = ...
         MomentLocal;
 
+    FilteredForcePlateData.(PlateName).MomentFilteredLocal = ...
+        MomentFilteredLocal;
+
     FilteredForcePlateData.(PlateName).COPLocal = ...
         COPLocal;
 
@@ -269,6 +290,8 @@ for p = 1:numel(PlateNames)
     FilteredForcePlateData.(PlateName).FilteringInfo.FilterOrder = FilterOrder;
     FilteredForcePlateData.(PlateName).FilteringInfo.ForceCutoff = ...
         UsedCutoffFrequencies.Force;
+    FilteredForcePlateData.(PlateName).FilteringInfo.MomentCutoff = ...
+        UsedCutoffFrequencies.Moment;
     FilteredForcePlateData.(PlateName).FilteringInfo.COPCutoff = ...
         UsedCutoffFrequencies.COP;
     FilteredForcePlateData.(PlateName).FilteringInfo.ContactThreshold = ...
@@ -283,14 +306,23 @@ for p = 1:numel(PlateNames)
             struct();
     end
 
-    %% 11. Display results
+    %% 12. Display results
 
     fprintf('Sampling frequency: %.2f Hz\n', Fs);
+    if isscalar(CutoffFrequencies.Force) && isnan(CutoffFrequencies.Force)
+        fprintf('Force cutoff frequency (automatic, shared): %.2f Hz\n', ...
+            UsedCutoffFrequencies.Force);
+    else
+        fprintf('Force cutoff frequency (fixed): %.2f Hz\n', ...
+            UsedCutoffFrequencies.Force);
+    end
     fprintf('Contact samples: %d / %d\n', ...
         sum(Contact), length(Contact));
     fprintf('Contact duration: %.3f s\n', sum(Contact)/Fs);
     fprintf('Maximum vertical force: %.2f N\n', ...
         max(ForceFiltered(:,3)));
+    fprintf('Moment cutoff frequency: %.2f Hz\n', ...
+        UsedCutoffFrequencies.Moment);
 
     fprintf('Filtering completed.\n');
 

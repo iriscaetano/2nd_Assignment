@@ -123,6 +123,20 @@ save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
 
 NTrim = 10;
 
+%% 5.1 COMPARE MOMENT CUTOFF CANDIDATES
+
+MomentCutoffCandidates = [20 15 10];
+MomentCutoffComparisonFolder = fullfile( ...
+    ResultsFolder, 'Moment_Cutoff_Comparison');
+
+CompareMomentCutoffs( ...
+    GaitForceData, 'Gait', ActivePlateNames.Gait, ...
+    MomentCutoffCandidates, NTrim, MomentCutoffComparisonFolder);
+
+CompareMomentCutoffs( ...
+    SLSForceData, 'SLS', ActivePlateNames.SLS, ...
+    MomentCutoffCandidates, NTrim, MomentCutoffComparisonFolder);
+
 [GaitMarkers, SLSMarkers, ...
  GaitMarkersFiltered, SLSMarkersFiltered, ...
  GaitForceData, SLSForceData, ...
@@ -132,6 +146,23 @@ NTrim = 10;
         GaitMarkersFiltered, SLSMarkersFiltered, ...
         GaitForceData, SLSForceData, ...
         FilteredForcePlateData, NTrim);
+
+%% 6.1 PLOT RAW VS FILTERED FORCE-PLATE SIGNALS
+
+ForcePlateComparisonFolder = fullfile( ...
+    ResultsFolder, 'ForcePlate_Comparison');
+
+CompareForcePlateSignals( ...
+    GaitForceData, FilteredForcePlateData.Gait, ...
+    'Gait', ActivePlateNames.Gait, ForcePlateComparisonFolder);
+
+CompareForcePlateSignals( ...
+    SLSForceData, FilteredForcePlateData.SLS, ...
+    'SLS', ActivePlateNames.SLS, ForcePlateComparisonFolder);
+
+CompareForcePlateSignals( ...
+    StaticForceData, FilteredForcePlateData.Static, ...
+    'Static', ActivePlateNames.Static, ForcePlateComparisonFolder);
 
 
 %% 7. VERIFY TRIMMING
@@ -182,8 +213,11 @@ ForcePlateConfiguration.SLS.FP3 = 'Left';
 % Moments in the MuboDAP GRF files must be zero because
 % the measured plate moments are moments about the plate origin.
 
+ExpectedMarkerTime.Gait = GaitMarkersFiltered.Time;
+ExpectedMarkerTime.SLS = SLSMarkersFiltered.Time;
+
 ExportInfo = ExportGroundReactionForces( ...
-    FilteredForcePlateData, [], ...
+    FilteredForcePlateData, ExpectedMarkerTime, ...
     ActivePlateNames, ForcePlateConfiguration, ResultsFolder);
 
 
@@ -297,25 +331,21 @@ SLSDriverData = CorrectTrunkHeightForFootContact( ...
     SLSOrientationResults, 'SLS');
 
 
-%% 18. FILTER SLS ANGULAR DRIVERS
+%% 18. VALIDATE AND PLOT DRIVERS
 
-% Apply the validated 3 Hz low-pass filter to the
-% 13 angular joint drivers of the SLS trial.
-%
-% Trunk X, Z and Theta drivers remain unchanged.
-% Gait drivers remain unchanged.
-
-SLSDriverDataOriginal = SLSDriverData;
-
-SLSDriverCutoffFrequency = 3;
-
-SLSDriverData = FilterAngularDrivers( ...
-    SLSDriverData, SLSDriverCutoffFrequency);
-
-% Validate original and filtered driver data
+% Drivers are derived from the filtered marker data above. Do not apply
+% another filter after the kinematic drivers have been generated.
 
 ValidateDriverData(GaitDriverData, 'Gait');
 ValidateDriverData(SLSDriverData, 'SLS');
+
+GaitDriverFigure = PlotDriverData(GaitDriverData, 'Gait');
+SLSDriverFigure = PlotDriverData(SLSDriverData, 'SLS');
+
+exportgraphics(GaitDriverFigure, ...
+    fullfile(ResultsFolder, 'GaitDrivers.png'), 'Resolution', 300);
+exportgraphics(SLSDriverFigure, ...
+    fullfile(ResultsFolder, 'SLSDrivers.png'), 'Resolution', 300);
 
 
 %% 19. SAVE DRIVER DATA
@@ -323,8 +353,6 @@ ValidateDriverData(SLSDriverData, 'SLS');
 save(fullfile(ResultsFolder, 'DriverData.mat'), ...
     'GaitDriverData', ...
     'SLSDriverData', ...
-    'SLSDriverDataOriginal', ...
-    'SLSDriverCutoffFrequency', ...
     'GaitJointAngles', 'SLSJointAngles', ...
     'GaitCoMData', 'SLSCoMData', ...
     'GaitOrientationResults', 'SLSOrientationResults');
@@ -414,10 +442,6 @@ disp('PRE-PROCESSING COMPLETED');
 disp('==========================================');
 
 disp(['Results saved in: ', ResultsFolder]);
+disp('Drivers were generated from filtered marker data without driver-level filtering.');
 
-disp(' ');
-disp('SLS angular driver filtering:');
-disp(['Cutoff frequency: ', ...
-    num2str(SLSDriverCutoffFrequency), ' Hz']);
-
-disp('Trunk drivers and Gait drivers were not filtered.');
+%o
