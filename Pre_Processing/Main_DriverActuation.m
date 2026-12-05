@@ -46,7 +46,7 @@ SLSMarkers = ProjectToSagittal(SLSMarkers, 'SLS');
 [GaitMarkersFiltered, GaitResidualResults] = ...
     FilterMarkerData(GaitMarkers);
 [SLSMarkersFiltered, SLSResidualResults] = ...
-    FilterMarkerData(SLSMarkers);
+    FilterMarkerData(SLSMarkers, 4); %mudei para 4Hz para teste
 
 % Compare Gait and SLS marker cutoff frequencies
 
