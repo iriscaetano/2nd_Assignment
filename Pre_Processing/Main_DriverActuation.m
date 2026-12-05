@@ -1,4 +1,3 @@
-
 clear;
 clc;
 close all;
@@ -417,5 +416,3 @@ disp('==========================================');
 
 disp(['Results saved in: ', ResultsFolder]);
 disp('Drivers were generated from filtered marker data without driver-level filtering.');
-
-%o

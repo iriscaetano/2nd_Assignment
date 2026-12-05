@@ -39,11 +39,14 @@ Z_LAnkle_Rigid = Z_MidHip_Rigid + L_LThigh .* sin(Theta_LThigh) + L_LLeg .* sin(
 Z_Ref_R = mean(StaticLandmarkData.Points.R_Ankle.Z, 'omitnan');
 Z_Ref_L = mean(StaticLandmarkData.Points.L_Ankle.Z, 'omitnan');
 
-% 4. Calcular o desvio vertical contínuo (DeltaZ) sem filtros adicionais
+% 4. Calcular e aplicar o desvio vertical de acordo com o movimento
 switch lower(Movement)
     case 'sls'
-        % No SLS, o pé direito está sempre em contacto com o chão[cite: 1, 26]
-        DeltaZ = Z_Ref_R - Z_RAnkle_Rigid;
+        % No SLS, o pé direito está sempre em contacto com o chão:
+        % cadeia rígida direta sem smoothdata e sem misturar o Z dos marcadores
+        S = Z_RAnkle_Rigid - Z_Trunk_CoM;
+        DriverData.Trunk.Z.Values = Z_Ref_R - S;
+        DeltaZ = DriverData.Trunk.Z.Values - Z_Trunk_CoM;
 
     case 'gait'
         % Afundamento contínuo de cada tornozelo abaixo da altura estática (0 se estiver acima)
@@ -52,15 +55,14 @@ switch lower(Movement)
 
         % Subir o tronco pelo máximo afundamento detetado nos dois pés em cada frame
         DeltaZ = max(Sink_R, Sink_L);
+        DeltaZ = smoothdata(DeltaZ, 'gaussian', 12);
+
+        % Aplicar correção ao Driver vertical do Trunk
+        DriverData.Trunk.Z.Values = Z_Trunk_CoM + DeltaZ;
 
     otherwise
         error('Movement must be ''Gait'' or ''SLS''.');
 end
-
-DeltaZ = smoothdata(DeltaZ, 'gaussian', 12);
-
-% 5. Aplicar correção ao Driver vertical do Trunk[cite: 44]
-DriverData.Trunk.Z.Values = Z_Trunk_CoM + DeltaZ;
 
 fprintf('Trunk Z corrected for %s (Max vertical shift: %.4f m)\n', ...
     Movement, max(abs(DeltaZ)));
