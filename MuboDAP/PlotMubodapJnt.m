@@ -2,9 +2,9 @@ function PlotMubodapJnt(jntFilePath)
 % PLOTMUBODAPJNT
 % Lê o ficheiro .jnt do MUBODAP e gera 4 figuras limpas:
 %   1) Força Resultante |F| das 13 Juntas de Revolução
-%   2) Momento |Mom| das 13 Juntas de Revolução
+%   2) Momento com sinal das 13 Juntas de Revolução
 %   3) Força Resultante |F| dos 16 Drivers
-%   4) Momento |Mom| dos 16 Drivers
+%   4) Momento com sinal dos 16 Drivers
 
 if nargin < 1 || isempty(jntFilePath)
     [file, path] = uigetfile( ...
@@ -88,23 +88,23 @@ for i = 1:13
 end
 sgtitle('Juntas de Revolução: Força Resultante |F| em função do Tempo', 'FontWeight', 'bold');
 
-%% FIGURA 2: JUNTAS — MOMENTO DE TRANSPORTE |Mom| (N·m)
-figure('Name', '2. Juntas — Momento |Mom|', 'Color', 'w', 'Position', [90 80 1300 700]);
+%% FIGURA 2: JUNTAS — MOMENTO COM SINAL (N·m)
+figure('Name', '2. Juntas — Momento com sinal', 'Color', 'w', 'Position', [90 80 1300 700]);
 tiledlayout('flow', 'TileSpacing', 'compact', 'Padding', 'compact');
 
 for i = 1:13
     cStart = 2 + (i - 1) * 6;
     if cStart + 2 > size(DataMat, 2), break; end
-    Mom = abs(DataMat(:, cStart + 2));
+    Mom = DataMat(:, cStart + 2);
 
     nexttile;
     plot(Time, Mom, 'r-', 'LineWidth', 1.3);
     grid on;
     title(sprintf('Rev%03d (%s)', i, jointNames{i}), 'Interpreter', 'none', 'FontSize', 9);
     xlabel('Tempo (s)', 'FontSize', 8);
-    ylabel('|Mom| (N·m)', 'FontSize', 8);
+    ylabel('Mom (N·m)', 'FontSize', 8);
 end
-sgtitle('Juntas de Revolução: Momento |Mom| em função do Tempo', 'FontWeight', 'bold');
+sgtitle('Juntas de Revolução: Momento com sinal em função do Tempo', 'FontWeight', 'bold');
 
 %% FIGURA 3: DRIVERS — FORÇA |F| (N)
 figure('Name', '3. Drivers — Força Resultante |F|', 'Color', 'w', 'Position', [130 60 1300 700]);
@@ -129,8 +129,8 @@ for i = 1:16
 end
 sgtitle('Drivers: Força Resultante |F| em função do Tempo', 'FontWeight', 'bold');
 
-%% FIGURA 4: DRIVERS — BINÁRIO ARTICULAR / MOMENTO |Mom| (N·m)
-figure('Name', '4. Drivers — Momento |Mom|', 'Color', 'w', 'Position', [170 40 1300 700]);
+%% FIGURA 4: DRIVERS — BINÁRIO ARTICULAR / MOMENTO COM SINAL (N·m)
+figure('Name', '4. Drivers — Momento com sinal', 'Color', 'w', 'Position', [170 40 1300 700]);
 tiledlayout('flow', 'TileSpacing', 'compact', 'Padding', 'compact');
 
 for i = 1:16
@@ -141,15 +141,15 @@ for i = 1:16
     end
     if cStart + 2 > size(DataMat, 2), break; end
     
-    Mom = abs(DataMat(:, cStart + 2));
+    Mom = DataMat(:, cStart + 2);
 
     nexttile;
     plot(Time, Mom, 'r-', 'LineWidth', 1.3);
     grid on;
     title(sprintf('Drv%03d (%s)', i, driverNames{i}), 'Interpreter', 'none', 'FontSize', 9);
     xlabel('Tempo (s)', 'FontSize', 8);
-    ylabel('|Mom| (N·m)', 'FontSize', 8);
+    ylabel('Mom (N·m)', 'FontSize', 8);
 end
-sgtitle('Drivers: Binário Articular / Momento |Mom| em função do Tempo', 'FontWeight', 'bold');
+sgtitle('Drivers: Binário articular / momento com sinal em função do Tempo', 'FontWeight', 'bold');
 
 end
