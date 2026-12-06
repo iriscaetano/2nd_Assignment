@@ -152,7 +152,15 @@ for i = 1:Model.NumberOfBodies
     end
 
     Theta = OrientationResults.(Body.Name).ThetaUnwrapped(1);
-    fprintf(fid, '1 %d 3 0 %.10g 0 0\n', Body.ID, Theta);
+    ParentID = 0;
+    if isKey(BodyIDs, Body.Parent)
+        ParentID = BodyIDs(Body.Parent);
+    end
+
+    % Type-1 drivers lock body i's coordinate; MuboDAP uses j here only
+    % to identify the parent-child drivers associated with muscle action.
+    fprintf(fid, '1 %d 3 %d %.10g 0 0\n', ...
+        Body.ID, ParentID, Theta);
 end
 
 fprintf(fid, '0 -9.81\n');
