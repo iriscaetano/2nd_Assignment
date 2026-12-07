@@ -46,11 +46,32 @@ SLSMarkers = ProjectToSagittal(SLSMarkers, 'SLS');
 [GaitMarkersFiltered, GaitResidualResults] = ...
     FilterMarkerData(GaitMarkers);
 [SLSMarkersFiltered, SLSResidualResults] = ...
-    FilterMarkerData(SLSMarkers, 4); %mudei para 4Hz para teste
+    FilterMarkerData(SLSMarkers); %mudei para 4Hz para teste
 
 % Compare Gait and SLS marker cutoff frequencies
 
 PlotCutoffFrequencies(GaitResidualResults, SLSResidualResults);
+
+% SLS: corte comum para marcadores e forças.
+% A análise residual por coordenada continua a definir o corte: usa-se o
+% menor dos cortes ótimos do SLS, aplicado a todos os marcadores E às GRF.
+% Com cortes diferentes (marcadores 6.5-9 Hz, forças ~17 Hz) a GRF tem
+% conteúdo (ex.: impacto do calcanhar aos 146.4 s) que a cinemática não
+% consegue reproduzir, e a diferença aparece nos drivers do tronco.
+% (Bisseling & Hof 2006; Kristianslund et al. 2012)
+SLSCutoffList = [];
+SLSMarkerNames = fieldnames(SLSResidualResults);
+for i = 1:numel(SLSMarkerNames)
+    AxisList = fieldnames(SLSResidualResults.(SLSMarkerNames{i}));
+    for j = 1:numel(AxisList)
+        SLSCutoffList(end+1) = ...
+            SLSResidualResults.(SLSMarkerNames{i}).(AxisList{j}).OptimalCutoffFrequency; %#ok<SAGROW>
+    end
+end
+SLSCommonCutoff = min(SLSCutoffList);
+fprintf('\nSLS common cutoff (markers + GRF): %.2f Hz\n', SLSCommonCutoff);
+
+SLSMarkersFiltered = FilterMarkerData(SLSMarkers, SLSCommonCutoff);
 
 % Save filtered marker data
 
@@ -106,9 +127,13 @@ FilteredForcePlateData.Gait = FilterForcePlateData( ...
     GaitForceData, 'Gait', ...
     ActivePlateNames.Gait, ForcePlateCutoffFrequencies);
 
+% SLS: forças com o mesmo corte dos marcadores (CoP continua automático)
+SLSForcePlateCutoffFrequencies.Force = SLSCommonCutoff;
+SLSForcePlateCutoffFrequencies.COP = NaN;
+
 FilteredForcePlateData.SLS = FilterForcePlateData( ...
     SLSForceData, 'SLS', ...
-    ActivePlateNames.SLS, ForcePlateCutoffFrequencies);
+    ActivePlateNames.SLS, SLSForcePlateCutoffFrequencies);
 
 save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
     'FilteredForcePlateData', 'ActivePlateNames');
