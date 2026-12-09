@@ -54,8 +54,6 @@ switch lower(Movement)
         %      elevação real do calcanhar ~146 s): corrigi-las injeta
         %      M*d2(DeltaZ)/dt2 (até ~290 N) no driver do tronco.
         % Butterworth 2.ª ordem a 1 Hz, fase nula, mantém só (a).
-        % (A gaussiana de 12 frames tinha corte ~8 Hz, igual aos marcadores,
-        %  por isso não removia nada.)
         CorrectionCutoff = 1; % Hz
         fs = 1 / median(diff(Time));
         [b, a] = butter(2, CorrectionCutoff/(fs/2), 'low');
