@@ -6,17 +6,22 @@ function [GaitMarkers, SLSMarkers, ...
           TrimDynamicTrials(GaitMarkers, SLSMarkers, ...
                             GaitMarkersFiltered, SLSMarkersFiltered, ...
                             GaitForceData, SLSForceData, ...
-                            FilteredForcePlateData, NTrim)
+                            FilteredForcePlateData, GaitTrim, SLSTrim)
 
 % ============================================================
 % TRIM DYNAMIC TRIALS
-% Removes the first and last NTrim frames from Gait and SLS.
+% Removes GaitTrim frames from each end of Gait and SLSTrim frames
+% from each end of SLS.
 % Static data remain unchanged.
 % The same frame indices are applied to markers and force data.
 % ============================================================
 
 if nargin < 8
-    NTrim = 10;
+    GaitTrim = 7;
+end
+
+if nargin < 9
+    SLSTrim = 15;
 end
 
 %% 1. Determine number of frames
@@ -24,19 +29,21 @@ end
 NGait = numel(GaitMarkersFiltered.Time);
 NSLS  = numel(SLSMarkersFiltered.Time);
 
-GaitIdx = (NTrim + 1):(NGait - NTrim);
-SLSIdx  = (NTrim + 1):(NSLS - NTrim);
+GaitIdx = (GaitTrim + 1):(NGait - GaitTrim);
+SLSIdx  = (SLSTrim + 1):(NSLS - SLSTrim);
 
-if NGait <= 2*NTrim || NSLS <= 2*NTrim
-    error('NTrim is too large for one of the dynamic trials.');
+if NGait <= 2*GaitTrim || NSLS <= 2*SLSTrim
+    error('Trim amounts are too large for one of the dynamic trials.');
 end
 
 fprintf('\n========================================\n');
 fprintf('       TRIMMING DYNAMIC TRIALS\n');
 fprintf('========================================\n');
 
-fprintf('Gait: %d -> %d frames\n', NGait, numel(GaitIdx));
-fprintf('SLS:  %d -> %d frames\n', NSLS, numel(SLSIdx));
+fprintf('Gait: %d -> %d frames (trim start %d, end %d)\n', ...
+    NGait, numel(GaitIdx), GaitTrim, GaitTrim);
+fprintf('SLS:  %d -> %d frames (trim start %d, end %d)\n', ...
+    NSLS, numel(SLSIdx), SLSTrim, SLSTrim);
 
 %% 2. Trim marker data
 

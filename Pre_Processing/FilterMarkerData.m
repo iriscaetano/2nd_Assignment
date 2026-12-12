@@ -5,15 +5,26 @@ function [FilteredMarkerData, ResidualResults] = ...
 % FILTERMARKERDATA
 % Low-pass filtering of marker coordinates.
 %
-% If CutoffFrequency is provided, the same cutoff is applied
-% to all marker coordinates.
-%
-% If omitted, the residual analysis is performed individually.
+% If CutoffFrequency is omitted, each coordinate uses its own
+% residual-optimal cutoff. A numeric cutoff applies the same fixed
+% frequency to all coordinates.
 
     FilteredMarkerData = MarkerData;
     ResidualResults = struct();
 
     FilterOrder = 2;
+
+    if nargin < 2
+        CutoffFrequency = [];
+    end
+
+    UseResidualAnalysis = isempty(CutoffFrequency);
+
+    if ~UseResidualAnalysis && ...
+            (~isnumeric(CutoffFrequency) || ~isscalar(CutoffFrequency) || ...
+             ~isfinite(CutoffFrequency) || CutoffFrequency <= 0)
+        error('CutoffFrequency must be a positive scalar or empty.');
+    end
 
     Time = MarkerData.Time(:);
     TimeSteps = diff(Time);
@@ -22,13 +33,9 @@ function [FilteredMarkerData, ResidualResults] = ...
     end
     fs = 1 / median(TimeSteps);
 
-    if nargin < 2
-        CutoffFrequency = [];
-    end
-
     AllFields = fieldnames(MarkerData);
     MarkerNames = setdiff(AllFields, {'Frame','Time'}, 'stable');
-
+    % Select cutoffs and retain residual diagnostics before filtering.
     for i = 1:numel(MarkerNames)
 
         MarkerName = MarkerNames{i};
@@ -46,18 +53,12 @@ function [FilteredMarkerData, ResidualResults] = ...
                     MarkerName, AxisName);
             end
 
-            % Select cutoff frequency
-            if isempty(CutoffFrequency)
-
+            if UseResidualAnalysis
                 Analysis = AnalyzeMarkerResiduals( ...
                     MarkerData, MarkerName, AxisName);
-
-                fc = Analysis.OptimalCutoffFrequency;
-
             else
-
                 fc = CutoffFrequency;
-
+                Analysis = struct();
                 Analysis.Marker = MarkerName;
                 Analysis.Axis = AxisName;
                 Analysis.NoiseBand = [];
@@ -67,27 +68,24 @@ function [FilteredMarkerData, ResidualResults] = ...
                 Analysis.OptimalCutoffFrequency = fc;
                 Analysis.SamplingFrequency = fs;
                 Analysis.CutoffUsed = fc;
-
             end
 
-            % Validate cutoff frequency
+            if UseResidualAnalysis
+                fc = Analysis.OptimalCutoffFrequency;
+            end
+
             if ~isscalar(fc) || ~isfinite(fc) || fc <= 0 || fc >= fs/2
                 error('Invalid cutoff frequency for %s - %s.', ...
                     MarkerName, AxisName);
             end
 
-            % Butterworth low-pass filter
-            [b,a] = butter(FilterOrder, ...
-                fc/(fs/2), 'low');
-
-            FilteredPosition = filtfilt( ...
-                b, a, OriginalPosition);
-
-            % Store filtered coordinates
+            [b,a] = butter(FilterOrder, fc/(fs/2), 'low');
+            FilteredPosition = filtfilt(b, a, OriginalPosition);
             FilteredMarkerData.(MarkerName).(AxisName) = ...
                 reshape(FilteredPosition, ...
                 size(MarkerData.(MarkerName).(AxisName)));
 
+            Analysis.CutoffUsed = fc;
             ResidualResults.(MarkerName).(AxisName) = Analysis;
 
         end

@@ -26,7 +26,7 @@ end
 if nargin < 4 || isempty(HorizontalSign)
 
     HorizontalSign.Gait = 1;
-    HorizontalSign.SLS = 1;
+    HorizontalSign.SLS = -1;
 
 end
 

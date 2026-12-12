@@ -28,7 +28,7 @@ StaticMarkers = ProcessMarkerData(ExperimentalData.Static.Markers);
 GaitMarkers = ProcessMarkerData(ExperimentalData.Gait.Markers);
 SLSMarkers = ProcessMarkerData(ExperimentalData.SLS.Markers);
 
-StaticMarkersSLS = ProjectToSagittal(StaticMarkers, 'SLS');
+% The static trial's X-Z sagittal data calibrate both movement models.
 StaticMarkers = ProjectToSagittal(StaticMarkers, 'Static');
 GaitMarkers = ProjectToSagittal(GaitMarkers, 'Gait');
 SLSMarkers = ProjectToSagittal(SLSMarkers, 'SLS');
@@ -36,49 +36,24 @@ SLSMarkers = ProjectToSagittal(SLSMarkers, 'SLS');
 
 %% 4. MARKER FILTERING
 
-% Select cutoffs automatically for each marker coordinate and filter each
-% measured marker before calculating the derived model landmarks.
-
+% Static, static-SLS and gait use their coordinate-specific optimal cutoffs.
 [StaticMarkers, StaticResidualResults] = ...
     FilterMarkerData(StaticMarkers);
-[StaticMarkersSLS, StaticSLSResidualResults] = ...
-    FilterMarkerData(StaticMarkersSLS);
 [GaitMarkersFiltered, GaitResidualResults] = ...
     FilterMarkerData(GaitMarkers);
-[SLSMarkersFiltered, SLSResidualResults] = ...
-    FilterMarkerData(SLSMarkers); %mudei para 4Hz para teste
 
-% Compare Gait and SLS marker cutoff frequencies
+% Each marker coordinate uses its own residual-optimal cutoff.
+[SLSMarkersFiltered, SLSResidualResults] = ...
+    FilterMarkerData(SLSMarkers);
 
 PlotCutoffFrequencies(GaitResidualResults, SLSResidualResults);
-
-% SLS: corte comum para marcadores e forças.
-% A análise residual por coordenada continua a definir o corte: usa-se o
-% menor dos cortes ótimos do SLS, aplicado a todos os marcadores E às GRF.
-% Com cortes diferentes (marcadores 6.5-9 Hz, forças ~17 Hz) a GRF tem
-% conteúdo (ex.: impacto do calcanhar aos 146.4 s) que a cinemática não
-% consegue reproduzir, e a diferença aparece nos drivers do tronco.
-% (Bisseling & Hof 2006; Kristianslund et al. 2012)
-SLSCutoffList = [];
-SLSMarkerNames = fieldnames(SLSResidualResults);
-for i = 1:numel(SLSMarkerNames)
-    AxisList = fieldnames(SLSResidualResults.(SLSMarkerNames{i}));
-    for j = 1:numel(AxisList)
-        SLSCutoffList(end+1) = ...
-            SLSResidualResults.(SLSMarkerNames{i}).(AxisList{j}).OptimalCutoffFrequency; %#ok<SAGROW>
-    end
-end
-SLSCommonCutoff = min(SLSCutoffList);
-fprintf('\nSLS common cutoff (markers + GRF): %.2f Hz\n', SLSCommonCutoff);
-
-SLSMarkersFiltered = FilterMarkerData(SLSMarkers, SLSCommonCutoff);
 
 % Save filtered marker data
 
 save(fullfile(ResultsFolder, 'FilteredMarkerData.mat'), ...
-    'StaticMarkers', 'StaticMarkersSLS', ...
+    'StaticMarkers', ...
     'GaitMarkersFiltered', 'SLSMarkersFiltered', ...
-    'StaticResidualResults', 'StaticSLSResidualResults', ...
+    'StaticResidualResults', ...
     'GaitResidualResults', 'SLSResidualResults');
 
 
@@ -100,7 +75,8 @@ ForcePlateConfiguration.SLS.FP3 = 'Left';
 ForcePlateCutoffFrequencies.Force = NaN;
 ForcePlateCutoffFrequencies.COP = NaN;
 % NaN selects automatic, plate-specific residual analysis:
-% Force 1-45 Hz (noise 25-40 Hz); CoP 1-20 Hz (noise 10-18 Hz).
+% Fx, Fy and Fz each use 1-45 Hz with noise 25-40 Hz.
+% CoP uses 1-20 Hz with noise 10-18 Hz.
 % CoP gaps are filled before filtering. Plate-origin moments are not used.
 
 % Adapt original field names to the names expected by the filter
@@ -127,13 +103,9 @@ FilteredForcePlateData.Gait = FilterForcePlateData( ...
     GaitForceData, 'Gait', ...
     ActivePlateNames.Gait, ForcePlateCutoffFrequencies);
 
-% SLS: forças com o mesmo corte dos marcadores (CoP continua automático)
-SLSForcePlateCutoffFrequencies.Force = SLSCommonCutoff;
-SLSForcePlateCutoffFrequencies.COP = NaN;
-
 FilteredForcePlateData.SLS = FilterForcePlateData( ...
     SLSForceData, 'SLS', ...
-    ActivePlateNames.SLS, SLSForcePlateCutoffFrequencies);
+    ActivePlateNames.SLS, ForcePlateCutoffFrequencies);
 
 save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
     'FilteredForcePlateData', 'ActivePlateNames');
@@ -141,7 +113,8 @@ save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
 
 %% 6. TRIM DYNAMIC TRIALS
 
-% Remove the first and last 10 frames from Gait and SLS.
+% Trim only after marker and force-plate filtering.
+% Remove 7 frames from each end of Gait and 15 from each end of SLS.
 % Static data remain unchanged.
 %
 % The same frame indices are applied to:
@@ -152,7 +125,8 @@ save(fullfile(ResultsFolder, 'FilteredForcePlateData.mat'), ...
 %
 % Original imported data in ExperimentalData remain unchanged.
 
-NTrim = 10;
+GaitTrim = 7;
+SLSTrim = 15;
 
 [GaitMarkers, SLSMarkers, ...
  GaitMarkersFiltered, SLSMarkersFiltered, ...
@@ -162,7 +136,7 @@ NTrim = 10;
         GaitMarkers, SLSMarkers, ...
         GaitMarkersFiltered, SLSMarkersFiltered, ...
         GaitForceData, SLSForceData, ...
-        FilteredForcePlateData, NTrim);
+        FilteredForcePlateData, GaitTrim, SLSTrim);
 
 %% 6.1 PLOT RAW VS FILTERED FORCE-PLATE SIGNALS
 
@@ -252,18 +226,6 @@ StaticOrientationResults = NormalizeSegmentOrientations( ...
 StaticCoMData = CalculateSegmentCentersOfMass( ...
     StaticLandmarkData, Model, Anthropometry);
 
-StaticLandmarkDataSLS = CalculateModelLandmarks( ...
-    StaticMarkersSLS, Model);
-
-[~, StaticSLSOrientationResults] = CalculateSegmentOrientations( ...
-    StaticLandmarkDataSLS, Model);
-
-StaticSLSOrientationResults = NormalizeSegmentOrientations( ...
-    StaticSLSOrientationResults, StaticLandmarkDataSLS);
-
-StaticSLSCoMData = CalculateSegmentCentersOfMass( ...
-    StaticLandmarkDataSLS, Model, Anthropometry);
-
 [Model, SegmentLengthResults] = CalculateSegmentLengths( ...
     StaticLandmarkData, Model);
 
@@ -335,7 +297,6 @@ GaitDriverData = CorrectTrunkHeightForFootContact( ...
 SLSDriverData = CorrectTrunkHeightForFootContact( ...
     SLSDriverData, Model, StaticLandmarkData, ...
     SLSOrientationResults, 'SLS');
-
 
 %% 18. VALIDATE DRIVERS
 
@@ -420,8 +381,8 @@ ExportMuscleCalibrationInputs( ...
     StaticCoMData, StaticOrientationResults, GaitFolder);
 
 ExportMuscleCalibrationInputs( ...
-    Model, Joints, StaticLandmarkDataSLS, ...
-    StaticSLSCoMData, StaticSLSOrientationResults, SLSFolder);
+    Model, Joints, StaticLandmarkData, ...
+    StaticCoMData, StaticOrientationResults, SLSFolder);
 
 %% 22. GROUND REFERENCE
 

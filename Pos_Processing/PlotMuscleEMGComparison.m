@@ -12,31 +12,36 @@ for i = 1:numel(MuscleNames)
 
     Figure = figure('Color', 'w', ...
         'Name', CurrentMuscle, ...
-        'Position', [100 100 900 500]);
+        'Position', [100 100 1000 600]);
 
     plot(ComparisonData.TimeNormalized, ...
         MuscleResult.EMGNormalized, ...
-        'LineWidth', 1.8);
+        'Color', [0.00 0.39 0.62], ...
+        'LineWidth', 2.5);
 
     hold on;
 
     plot(ComparisonData.TimeNormalized, ...
         MuscleResult.ModelNormalized, ...
-        'LineWidth', 1.8);
+        'Color', [0.83 0.35 0.10], ...
+        'LineWidth', 2.5);
 
     hold off;
 
-    xlabel('Normalized analysis interval (%)');
+    xlabel('Gait cycle (%)');
     ylabel('Normalized amplitude (% of maximum)');
 
-    title(strrep(CurrentMuscle, '_', ' '));
+    title([strrep(CurrentMuscle, '_', ' ') ' muscle activation']);
 
     legend('Experimental EMG RMS', ...
         'MuboDAP muscle activation', ...
         'Location', 'best');
 
     xlim([0 100]);
+    xticks(0:10:100);
     ylim([0 105]);
+    set(gca, 'FontName', 'Arial', 'FontSize', 12, ...
+        'LineWidth', 1, 'TickDir', 'out');
 
     grid on;
     box on;
@@ -44,6 +49,9 @@ for i = 1:numel(MuscleNames)
     exportgraphics(Figure, fullfile(FiguresFolder, ...
         [CurrentMuscle '_EMG_Comparison.png']), ...
         'Resolution', 300);
+    exportgraphics(Figure, fullfile(FiguresFolder, ...
+        [CurrentMuscle '_EMG_Comparison.pdf']), ...
+        'ContentType', 'vector');
 end
 
 fprintf('\nMuscle comparison plots saved successfully.\n');

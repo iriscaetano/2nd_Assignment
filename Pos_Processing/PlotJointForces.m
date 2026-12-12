@@ -1,7 +1,11 @@
 
-function PlotJointForces(JointMetrics, JointNames, OutputFolder)
+function PlotJointForces(JointMetrics, JointNames, OutputFolder, Movement)
 % PLOTJOINTFORCES
 % Plots resultant joint force over time.
+
+    if nargin < 4
+        Movement = '';
+    end
 
     if ~isfolder(OutputFolder)
         mkdir(OutputFolder);
@@ -24,7 +28,11 @@ function PlotJointForces(JointMetrics, JointNames, OutputFolder)
     xlabel('Time (s)');
     ylabel('Resultant joint reaction force (N)');
 
-    title('Joint Resultant Forces - Gait');
+    if isempty(Movement)
+        title('Joint Resultant Forces');
+    else
+        title(['Joint Resultant Forces - ' Movement]);
+    end
 
     legend('Location','best');
     grid on;

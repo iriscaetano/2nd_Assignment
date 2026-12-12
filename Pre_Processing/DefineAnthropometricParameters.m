@@ -26,7 +26,7 @@ function Anthropometry = DefineAnthropometricParameters(BodyMass, SubjectSex)
 
     Data = {
         'Head',       0.081,  0.495, 0.116;
-        'Trunk',      0.497,  0.500, NaN;
+        'Trunk',      0.497,  0.500, 0.339; % de Leva (1996)
 
         'L_UpperArm', 0.028,  0.436, 0.322;
         'R_UpperArm', 0.028,  0.436, 0.322;

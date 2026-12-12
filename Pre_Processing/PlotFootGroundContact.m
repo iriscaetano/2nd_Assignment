@@ -1,4 +1,3 @@
-
 function PlotFootGroundContact(LandmarkData, Contact, ...
     StaticLandmarkData, MovementName)
 

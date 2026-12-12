@@ -1,25 +1,37 @@
 
 function ComparisonData = CompareMuscleSignals( ...
-    ActivationData, EMGData, MuscleNames, EMGTimeOffset)
+    ActivationData, EMGData, MuscleNames, EMGTimeOffset, ...
+    CycleStart, CycleEnd, NPoints)
 
 % COMPARE MUSCLE SIGNALS
 % Aligns experimental EMG RMS with MuboDAP muscle activation.
 % No additional filtering or RMS calculation is performed.
+
+if nargin < 7 || isempty(NPoints)
+    NPoints = 101;
+end
+
+if CycleEnd <= CycleStart || NPoints < 2
+    error('The gait-cycle interval and number of points are invalid.');
+end
 
 %% 1. TIME ALIGNMENT
 
 MuboDAPTime = ActivationData.Time(:);
 EMGTimeAligned = EMGData.Time(:) + EMGTimeOffset;
 
-if MuboDAPTime(1) < EMGTimeAligned(1) - 1e-8 || ...
-        MuboDAPTime(end) > EMGTimeAligned(end) + 1e-8
-    error('The EMG and MuboDAP time intervals do not overlap completely.');
+if MuboDAPTime(1) > CycleStart || MuboDAPTime(end) < CycleEnd
+    error('MuboDAP data does not fully cover the selected gait cycle.');
 end
 
-ComparisonData.Time = MuboDAPTime;
-ComparisonData.TimeNormalized = ...
-    (MuboDAPTime - MuboDAPTime(1)) ./ ...
-    (MuboDAPTime(end) - MuboDAPTime(1)) * 100;
+if EMGTimeAligned(1) > CycleStart || EMGTimeAligned(end) < CycleEnd
+    error('EMG data does not fully cover the selected gait cycle.');
+end
+
+ComparisonData.Time = linspace(CycleStart, CycleEnd, NPoints)';
+ComparisonData.TimeNormalized = linspace(0, 100, NPoints)';
+ComparisonData.CycleStart = CycleStart;
+ComparisonData.CycleEnd = CycleEnd;
 
 ComparisonData.EMGTimeAligned = EMGTimeAligned;
 ComparisonData.EMGTimeOffset = EMGTimeOffset;
@@ -46,9 +58,11 @@ for i = 1:numel(MuscleNames)
         error('Non-finite values detected for %s.', CurrentMuscle);
     end
 
-    % Interpolate EMG RMS onto MuboDAP time vector
+    % Interpolate both signals onto the same 0-100% gait-cycle grid.
     EMGInterpolated = interp1( ...
-        EMGTimeAligned, EMGSignal, MuboDAPTime, 'linear');
+        EMGTimeAligned, EMGSignal, ComparisonData.Time, 'linear');
+    ModelInterpolated = interp1( ...
+        MuboDAPTime, ModelSignal, ComparisonData.Time, 'pchip');
 
     % Check activation range before normalization
     if any(ModelSignal < 0)
@@ -57,7 +71,7 @@ for i = 1:numel(MuscleNames)
     end
 
     % Normalize each signal independently to its own maximum
-    ModelMaximum = max(ModelSignal);
+    ModelMaximum = max(ModelInterpolated);
     EMGMaximum = max(EMGInterpolated);
 
     if ModelMaximum <= 0 || EMGMaximum <= 0
@@ -65,11 +79,11 @@ for i = 1:numel(MuscleNames)
             CurrentMuscle);
     end
 
-    ModelNormalized = (ModelSignal ./ ModelMaximum) .* 100;
+    ModelNormalized = (ModelInterpolated ./ ModelMaximum) .* 100;
     EMGNormalized = (EMGInterpolated ./ EMGMaximum) .* 100;
 
     % Store results
-    ComparisonData.Muscles.(CurrentMuscle).ModelRaw = ModelSignal;
+    ComparisonData.Muscles.(CurrentMuscle).ModelRaw = ModelInterpolated;
     ComparisonData.Muscles.(CurrentMuscle).EMGRaw = EMGInterpolated;
 
     ComparisonData.Muscles.(CurrentMuscle).ModelNormalized = ...
@@ -83,7 +97,7 @@ for i = 1:numel(MuscleNames)
 
     fprintf('\n%s\n', CurrentMuscle);
     fprintf('  MuboDAP activation: min = %.4f | max = %.4f\n', ...
-        min(ModelSignal), ModelMaximum);
+        min(ModelInterpolated), ModelMaximum);
     fprintf('  EMG RMS:           min = %.4f | max = %.4f uV\n', ...
         min(EMGInterpolated), EMGMaximum);
 end

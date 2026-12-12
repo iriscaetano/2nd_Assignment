@@ -9,9 +9,9 @@ function DriverData = GenerateDriverData( ...
 %
 % Coordinate convention:
 %   Gait: X-Z
-%   SLS:  Y-Z
+%   SLS: -Y-Z
 %
-% For consistency, the horizontal SLS coordinate (Y)
+% For consistency, the horizontal SLS coordinate (-Y)
 % is stored as X in the generated driver data.
 
 %% 1. Validate input data

@@ -1,4 +1,3 @@
-
 function Results = CheckFootGroundContact( ...
     LandmarkData, ForceData, StaticLandmarkData, MovementName)
 

@@ -119,7 +119,8 @@ NCoord1 = NCoordinates + 1;
 %% ... Reset Initialization data flag
 Flag.InitData     = 0;
 %
-%% Performs a kinematic analysis for the first time step to ensure data consistency 
+%% Performs a kinematic analysis at the actual first input time. Driver
+% splines use the input's absolute timestamps and are undefined at t = 0.
 parameters.NRMaxIter = 50;
 parameters.NRTolerance = 1e-6;
 
@@ -128,10 +129,10 @@ NMuscles = Jnt.NMuscles;
 Jnt.NMuscles = 0;
 
 %... Position analysis
-[q0, Jac] = Position_Analysis(0, q(1 : NCoordinates,1));
+[q0, Jac] = Position_Analysis(tspan(1), q(1 : NCoordinates,1));
 %
 %... Velocity analysis
-[qd0]    = Velocity_Analysis(0, q(1 : NCoordinates, 1),Jac);
+[qd0]    = Velocity_Analysis(tspan(1), q(1 : NCoordinates, 1),Jac);
 
 % Updates vector with initial positions and velocities
 q(:, 1) = [q0; qd0];

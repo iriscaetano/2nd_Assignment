@@ -14,7 +14,7 @@ ResultsFolder = fullfile(ProjectFolder, ...
     'MuboDAP outputs', 'Gait');
 
 FunctionsFolder = fullfile(ProjectFolder, ...
-    'Post_Processing', 'Functions');
+    'Pos_Processing');
 
 FiguresFolder = fullfile(ResultsFolder, 'Figures');
 
@@ -62,7 +62,7 @@ fprintf('====================================\n');
 
 JointMetrics = CalculateJointMetrics(Results, BodyMass);
 
-disp(JointMetrics.Joints.L_Knee);
+disp(JointMetrics.Joints.R_Knee);
 
 %% ========================================================
 %  5. CREATE ORIGINAL SUMMARY TABLE
@@ -76,26 +76,23 @@ writetable(MetricsTable, ...
     fullfile(ResultsFolder, 'JointMetrics_AllFrames.csv'));
 
 %% ========================================================
-%  6. PLOT ORIGINAL JOINT FORCES
-% =========================================================
-
-PlotJointForces( ...
-    JointMetrics, ...
-    {'L_Hip','L_Knee','L_Ankle'}, ...
-    FiguresFolder);
-
-%% ========================================================
-%  7. NORMALIZE JOINT METRICS
+%  6. SELECT GAIT CYCLE
 % =========================================================
 
 fprintf('\n====================================\n');
 fprintf('NORMALIZING JOINT METRICS\n');
 fprintf('====================================\n');
 
-% Selected analysis interval
-CycleStart = 10.390;
-CycleEnd   = 10.900;
+% Right gait cycle: right-foot contact on FP2 to the next right heel strike.
+CycleStart = 10.400;
+CycleEnd   = 11.440;
 NPoints    = 101;
+
+if Results.JNT.Time(1) > CycleStart || Results.JNT.Time(end) < CycleEnd
+    error(['MuboDAP joint results do not cover the complete right gait ' ...
+        'cycle (%.3f-%.3f s). Regenerate the preprocessing inputs and ' ...
+        'rerun MuboDAP before plotting.'], CycleStart, CycleEnd);
+end
 
 [NormalizedJointMetrics, NormalizationInfo] = ...
     NormalizeJointMetrics( ...
@@ -110,14 +107,14 @@ save(fullfile(ResultsFolder, ...
     'NormalizationInfo');
 
 %% ========================================================
-%  8. CALCULATE NORMALIZED JOINT METRICS
+%  7. CALCULATE NORMALIZED JOINT METRICS
 % =========================================================
 
 fprintf('\n====================================\n');
 fprintf('NORMALIZED GAIT INTERVAL METRICS\n');
 fprintf('====================================\n');
 
-JointNames = {'L_Hip','L_Knee','L_Ankle'};
+JointNames = {'R_Hip','R_Knee','R_Ankle'};
 
 NormalizedMetrics = CalculateNormalizedJointMetrics( ...
     NormalizedJointMetrics, JointNames);
@@ -129,7 +126,7 @@ save(fullfile(ResultsFolder, ...
     'NormalizedMetrics');
 
 %% ========================================================
-%  9. CREATE NORMALIZED FORCE PLOTS
+%  8. CREATE NORMALIZED FORCE PLOTS
 % =========================================================
 
 ForceVariables = {'Fx','Fy','FR'};
@@ -138,8 +135,8 @@ for v = 1:numel(ForceVariables)
 
     VariableName = ForceVariables{v};
 
-    figure('Name', ['Normalized ' VariableName], ...
-           'Color', 'w');
+    Figure = figure('Name', ['Normalized ' VariableName], ...
+        'Color', 'w', 'Position', [100 100 1000 620]);
 
     hold on;
 
@@ -154,35 +151,38 @@ for v = 1:numel(ForceVariables)
             NormalizedJointMetrics.Joints.(JointName).(VariableName);
 
         plot(TimePercent, Force, ...
-            'LineWidth', 1.8, ...
+            'LineWidth', 2, ...
             'DisplayName', JointName);
 
     end
 
-    xlabel('Normalized Analysis Interval (%)');
+    xlabel('Gait cycle (%)');
     ylabel([VariableName ' (N)']);
 
-    title(['Left Lower Limb - ' VariableName]);
+    title(['Right lower-limb joint force - ' VariableName]);
 
     legend('Location', 'best');
 
     xlim([0 100]);
     xticks(0:10:100);
+    set(gca, 'FontName', 'Arial', 'FontSize', 12, ...
+        'LineWidth', 1, 'TickDir', 'out');
 
     grid on;
     box on;
 
     hold off;
 
-    exportgraphics(gcf, ...
-        fullfile(FiguresFolder, ...
-        ['Normalized_Left_' VariableName '.png']), ...
-        'Resolution', 300);
+    exportgraphics(Figure, fullfile(FiguresFolder, ...
+        ['Normalized_Right_' VariableName '.png']), 'Resolution', 300);
+    exportgraphics(Figure, fullfile(FiguresFolder, ...
+        ['Normalized_Right_' VariableName '.pdf']), ...
+        'ContentType', 'vector');
 
 end
 
 %% ========================================================
-%  10. SAVE COMPLETE POST-PROCESSING RESULTS
+%  9. SAVE COMPLETE POST-PROCESSING RESULTS
 % =========================================================
 
 save(fullfile(ResultsFolder, ...
@@ -200,7 +200,7 @@ fprintf('POST-PROCESSING COMPLETED\n');
 fprintf('====================================\n');
 
 fprintf('Original samples: %d\n', numel(Results.JNT.Time));
-fprintf('Analysis interval: %.3f - %.3f s\n', ...
+fprintf('Right gait cycle: %.3f - %.3f s\n', ...
     CycleStart, CycleEnd);
 fprintf('Normalized points: %d\n', NPoints);
 fprintf('Analyzed joints: %d\n', numel(JointNames));

@@ -18,7 +18,7 @@ fprintf('============================================\n');
 ProjectFolder = fileparts(fileparts(mfilename('fullpath')));
 
 PostProcessingFolder = fullfile(ProjectFolder, 'Post_Processing');
-FunctionsFolder = fullfile(PostProcessingFolder, 'Functions');
+FunctionsFolder = fileparts(mfilename('fullpath'));
 
 addpath(FunctionsFolder);
 
@@ -26,6 +26,10 @@ RawDataFolder = fullfile(ProjectFolder, 'Raw_Data', 'SLS');
 
 MuboDAPFolder = fullfile(ProjectFolder, ...
     'MuboDAP outputs', 'SLS');
+
+GeneratedInputFolder = fullfile(ProjectFolder, ...
+    'Pre_Processing', 'Pre_Processing', 'Results', ...
+    'MuboDAP_Input', 'SLS');
 
 ResultsFolder = fullfile(PostProcessingFolder, 'Results', 'SLS');
 
@@ -61,10 +65,11 @@ fprintf('MuboDAP: %s\n', MuboDAPFile);
 fprintf('EMG RMS: %s\n', RMSEMGFile);
 fprintf('EMG raw: %s\n', RawEMGFile);
 
+RequireFreshMuboDAPOutputs(GeneratedInputFolder, MuboDAPFolder, ...
+    'MuboDAP_input_MuscleActuation.txt', ...
+    {'MuboDAP_input_MuscleActuation.msk'});
 
 %% 3. PARAMETERS
-
-EMGTimeOffset = 134.750;
 
 CutoffFrequency = 3; % Hz
 
@@ -148,13 +153,6 @@ fprintf('============================================\n');
 FilteredEMGData = FilterSLS_EMG( ...
     EMGData, CutoffFrequency);
 
-FilteringFigureFolder = fullfile( ...
-    ResultsFolder, 'EMG_Filtering');
-
-PlotSLS_EMGFiltering( ...
-    EMGData, FilteredEMGData, FilteringFigureFolder);
-
-
 %% 10. FILTERED EMG RMS SIGNAL RANGES
 
 fprintf('\n============================================\n');
@@ -178,7 +176,14 @@ fprintf('\n============================================\n');
 fprintf(' TEMPORAL ALIGNMENT\n');
 fprintf('============================================\n');
 
+EMGTimeOffset = ActivationData.Time(1) - FilteredEMGData.Time(1);
 EMGTimeAligned = FilteredEMGData.Time + EMGTimeOffset;
+
+if EMGTimeAligned(1) > ActivationData.Time(1) + 1e-8 || ...
+        EMGTimeAligned(end) < ActivationData.Time(end) - 1e-8
+    error(['SLS EMG does not cover the trimmed MuboDAP interval. ' ...
+        'Verify the EMG trial start and the 10-frame preprocessing trim.']);
+end
 
 fprintf('MuboDAP: %.3f - %.3f s\n', ...
     ActivationData.Time(1), ActivationData.Time(end));

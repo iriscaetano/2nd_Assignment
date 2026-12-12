@@ -1,7 +1,7 @@
 function FileData = ReadTSVFile(filePath)
 
     if ~isfile(filePath)
-        error('File not found: %s, filePath');
+        error('File not found: %s', filePath);
     end
 
     lines = readlines(filePath);

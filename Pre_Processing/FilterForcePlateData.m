@@ -15,16 +15,14 @@ AutomaticCOPCutoff = isscalar(CutoffFrequencies.COP) && ...
 
 switch lower(ConditionName)
     case {'gait', 'static'}
-        SagittalAxes = [1 3];
-        SagittalAxisNames = {'Fx', 'Fz'};
         SagittalCOPAxis = 1;
     case 'sls'
-        SagittalAxes = [2 3];
-        SagittalAxisNames = {'Fx', 'Fz'};
         SagittalCOPAxis = 2;
     otherwise
         error('Unsupported force-plate condition: %s.', ConditionName);
 end
+
+ForceAxisNames = {'Fx', 'Fy', 'Fz'};
 
 PerPlateCutoffs = struct();
 PerPlateForceCutoffAnalysis = struct();
@@ -68,12 +66,11 @@ if AutomaticForceCutoff || AutomaticCOPCutoff
         PlateCutoffs = CutoffFrequencies;
 
         if AutomaticForceCutoff
-            ForceCandidates = zeros(1, numel(SagittalAxes));
-            for axisIndex = 1:numel(SagittalAxes)
-                c = SagittalAxes(axisIndex);
+            ForceCutoffs = zeros(1, 3);
+            for c = 1:3
                 Signal = ForceGlobal(:,c);
                 Signal(~Contact) = 0;
-                [ForceCandidates(axisIndex), Analysis] = ...
+                [ForceCutoffs(c), Analysis] = ...
                     AnalyzeResidualCutoff( ...
                     Signal, Fs, ...
                     'MinTestedCutoff', 1, ...
@@ -83,9 +80,9 @@ if AutomaticForceCutoff || AutomaticCOPCutoff
                     'MinRSquared', 0.94, ...
                     'ShrinkBand', true);
                 PerPlateForceCutoffAnalysis.(PlateName).( ...
-                    SagittalAxisNames{axisIndex}) = Analysis;
+                    ForceAxisNames{c}) = Analysis;
             end
-            PlateCutoffs.Force = max(ForceCandidates);
+            PlateCutoffs.Force = ForceCutoffs;
         end
 
         if AutomaticCOPCutoff
@@ -103,13 +100,12 @@ if AutomaticForceCutoff || AutomaticCOPCutoff
                 COPGlobalSagittal = ...
                     CornerY + COPLocal(:,1) + PlateWidth/2;
             end
-            COPGlobalSagittal(~Contact) = NaN;
             if ~any(Contact)
                 error('No contact samples are available for CoP analysis in %s.', ...
                     PlateName);
             end
-            COPGlobalSagittal = fillmissing( ...
-                COPGlobalSagittal, 'linear', 'EndValues', 'nearest');
+            COPGlobalSagittal = PrepareCOPForFiltering( ...
+                COPGlobalSagittal, Contact);
             [PlateCutoffs.COP, PerPlateCOPCutoffAnalysis.(PlateName)] = ...
                 AnalyzeResidualCutoff( ...
                 COPGlobalSagittal, Fs, ...
@@ -188,14 +184,18 @@ for p = 1:numel(PlateNames)
         error('Invalid sampling frequency in %s.', PlateName);
     end
 
-    if ~isscalar(PlateCutoffs.Force) || ...
-            ~isfinite(PlateCutoffs.Force) || PlateCutoffs.Force <= 0 || ...
+    ForceCutoffs = PlateCutoffs.Force;
+    if isscalar(ForceCutoffs)
+        ForceCutoffs = repmat(ForceCutoffs, 1, 3);
+    elseif ~isrow(ForceCutoffs) || numel(ForceCutoffs) ~= 3
+        error('Force cutoff must be a scalar or one cutoff per force component.');
+    end
+    if any(~isfinite(ForceCutoffs)) || any(ForceCutoffs <= 0) || ...
             ~isscalar(PlateCutoffs.COP) || ...
             ~isfinite(PlateCutoffs.COP) || PlateCutoffs.COP <= 0
         error('Force and CoP cutoffs must be finite and positive.');
     end
-    if PlateCutoffs.Force >= Fs/2 || ...
-       PlateCutoffs.COP >= Fs/2
+    if any(ForceCutoffs >= Fs/2) || PlateCutoffs.COP >= Fs/2
 
         error('Cutoff frequency must be below Nyquist frequency.');
 
@@ -236,39 +236,20 @@ for p = 1:numel(PlateNames)
 
     %% 6. Filter forces
 
-    [bForce,aForce] = butter( ...
-        FilterOrder, ...
-        PlateCutoffs.Force/(Fs/2), ...
-        'low');
-
     ForceFiltered = zeros(size(ForceGlobal));
 
     for c = 1:3
-
-        Signal = ForceGlobal(:,c);
-
-        FilteredSignal = filtfilt( ...
-            bForce,aForce,Signal);
-
-        FilteredSignal(~Contact) = 0;
-
-        ForceFiltered(:,c) = FilteredSignal;
-
+        [bForce,aForce] = butter( ...
+            FilterOrder, ...
+            ForceCutoffs(c)/(Fs/2), ...
+            'low');
+        ForceFiltered(:,c) = FilterContactSegments( ...
+            ForceGlobal(:,c), Contact, bForce, aForce);
     end
 
     %% 7. Prepare COP before filtering
 
-    COPPrepared = COPGlobal;
-    for c = 1:3
-        Signal = COPPrepared(:,c);
-        Signal(~Contact) = NaN;
-        if any(Contact)
-            COPPrepared(:,c) = fillmissing( ...
-                Signal, 'linear', 'EndValues', 'nearest');
-        else
-            COPPrepared(:,c) = 0;
-        end
-    end
+    COPPrepared = PrepareCOPForFiltering(COPGlobal, Contact);
 
     %% 8. Filter COP
 
@@ -277,18 +258,12 @@ for p = 1:numel(PlateNames)
         PlateCutoffs.COP/(Fs/2), ...
         'low');
 
-    COPFiltered = zeros(size(COPPrepared));
-
-    for c = 1:3
-
-        Signal = COPPrepared(:,c);
-
-        FilteredSignal = filtfilt( ...
-            bCOP,aCOP,Signal);
-
-        COPFiltered(:,c) = FilteredSignal;
-
+    if size(COPPrepared,1) < 3*max(1, numel(aCOP)-1)
+        COPFiltered = COPPrepared;
+    else
+        COPFiltered = filtfilt(bCOP, aCOP, COPPrepared);
     end
+    COPFiltered(~Contact,:) = 0;
 
     %% 9. Combine filtered data used by the GRF pipeline
 
@@ -328,7 +303,7 @@ for p = 1:numel(PlateNames)
     FilteredForcePlateData.(PlateName).FilteringInfo.Fs = Fs;
     FilteredForcePlateData.(PlateName).FilteringInfo.FilterOrder = FilterOrder;
     FilteredForcePlateData.(PlateName).FilteringInfo.ForceCutoff = ...
-        PlateCutoffs.Force;
+        ForceCutoffs;
     FilteredForcePlateData.(PlateName).FilteringInfo.COPCutoff = ...
         PlateCutoffs.COP;
     FilteredForcePlateData.(PlateName).FilteringInfo.COPCutoffAutomatic = ...
@@ -346,11 +321,12 @@ for p = 1:numel(PlateNames)
 
     fprintf('Sampling frequency: %.2f Hz\n', Fs);
     if AutomaticForceCutoff
-        fprintf('Force cutoff frequency (automatic, plate-specific): %.2f Hz\n', ...
-            PlateCutoffs.Force);
+        fprintf(['Force cutoff frequencies (automatic, plate-specific, ', ...
+            'per component): Fx=%.2f Hz, Fy=%.2f Hz, Fz=%.2f Hz\n'], ...
+            ForceCutoffs);
     else
-        fprintf('Force cutoff frequency (fixed): %.2f Hz\n', ...
-            PlateCutoffs.Force);
+        fprintf(['Force cutoff frequencies (fixed, per component): ', ...
+            'Fx=%.2f Hz, Fy=%.2f Hz, Fz=%.2f Hz\n'], ForceCutoffs);
     end
     fprintf('Contact samples: %d / %d\n', ...
         sum(Contact), length(Contact));
@@ -382,5 +358,56 @@ function Value = ReadHeaderNumber(Header, FieldName)
     if ~isfinite(Value)
         error('Invalid numeric value in header field: %s', FieldName);
     end
+
+end
+
+
+%% =========================================================
+% LOCAL FUNCTION: FILTER INDEPENDENT CONTACT SEGMENTS
+% =========================================================
+
+function FilteredSignal = FilterContactSegments( ...
+    Signal, Contact, b, a)
+
+    FilteredSignal = zeros(size(Signal));
+    Contact = logical(Contact(:));
+    Signal = Signal(:);
+
+    Boundaries = find(diff([0; Contact; 0]) ~= 0);
+    SegmentStarts = Boundaries(1:2:end);
+    SegmentEnds = Boundaries(2:2:end) - 1;
+
+    for segment = 1:numel(SegmentStarts)
+        StartIndex = SegmentStarts(segment);
+        EndIndex = SegmentEnds(segment);
+
+        Segment = Signal(StartIndex:EndIndex);
+        if numel(Segment) < 3*max(1, numel(a)-1)
+            FilteredSignal(StartIndex:EndIndex) = Segment;
+        else
+            FilteredSignal(StartIndex:EndIndex) = ...
+                filtfilt(b,a,Segment);
+        end
+    end
+
+end
+
+
+%% =========================================================
+% LOCAL FUNCTION: HOLD COP THROUGH NO-CONTACT FRAMES
+% =========================================================
+
+function COPPrepared = PrepareCOPForFiltering(COP, Contact)
+
+    Contact = logical(Contact(:));
+    if ~any(Contact)
+        COPPrepared = zeros(size(COP));
+        return;
+    end
+
+    COPPrepared = COP;
+    COPPrepared(~Contact,:) = NaN;
+    COPPrepared = fillmissing( ...
+        COPPrepared, 'previous', 1, 'EndValues', 'nearest');
 
 end

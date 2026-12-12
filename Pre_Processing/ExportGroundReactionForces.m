@@ -1,5 +1,5 @@
 function ExportInfo = ExportGroundReactionForces( ...
-    FilteredForcePlateData, ~, ...
+    FilteredForcePlateData, ExpectedMarkerTime, ...
     ActivePlateNames, ForcePlateConfiguration, ResultsFolder)
 
 %% 1. Configuration
@@ -27,6 +27,10 @@ fprintf('============================================\n');
 for c = 1:numel(Conditions)
 
     Condition = Conditions{c};
+    if ~isfield(ExpectedMarkerTime, Condition)
+        error('Expected marker timestamps are missing for %s.', Condition);
+    end
+    ExpectedTime = ExpectedMarkerTime.(Condition)(:);
 
     fprintf('\n--------------------------------------------\n');
     fprintf('MOVEMENT: %s\n', upper(Condition));
@@ -76,6 +80,16 @@ for c = 1:numel(Conditions)
         %% 3.2 Extract filtered data
 
         Time = Data.Time(:);
+        if numel(Time) ~= numel(ExpectedTime)
+            error(['Force plate and marker sample counts differ for %s - %s ' ...
+                '(%d vs %d).'], ...
+                Condition, Plate, numel(Time), numel(ExpectedTime));
+        end
+        if any(~isfinite(ExpectedTime)) || ...
+                any(abs(Time - ExpectedTime) > 1e-6)
+            error('Force plate and marker timestamps differ for %s - %s.', ...
+                Condition, Plate);
+        end
 
         Force = Data.ForceFiltered;
         COP = Data.COPFiltered;
@@ -97,12 +111,12 @@ for c = 1:numel(Conditions)
 
             case 'sls'
 
-                % Sagittal plane Y-Z
+                % SLS model horizontal is -Y; keep force and CoP consistent.
 
-                Fx = Force(:,2);
+                Fx = -Force(:,2);
                 Fy = Force(:,3);
 
-                X = COP(:,2);
+                X = -COP(:,2);
 
             otherwise
 
@@ -185,8 +199,9 @@ for c = 1:numel(Conditions)
         ExportInfo.(Condition)(FileCounter).NumberOfSamples = ...
             size(ExportData,1);
 
-        ExportInfo.(Condition)(FileCounter).Duration = Time(end);
+        Duration = Time(end) - Time(1);
 
+        ExportInfo.(Condition)(FileCounter).Duration = Duration;
         ExportInfo.(Condition)(FileCounter).ContactSamples = ...
             sum(Contact);
 
@@ -198,7 +213,6 @@ for c = 1:numel(Conditions)
         fprintf('  Samples: %d\n', size(ExportData,1));
         fprintf('  Contact samples: %d\n', sum(Contact));
         fprintf('  Duration: %.3f s\n', Time(end));
-
     end
 
     %% 4. Save movement-specific metadata

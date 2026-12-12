@@ -18,7 +18,12 @@ function MarkerData = ProjectToSagittal(MarkerData, condition)
 
         for j = 1:length(axesUsed)
             axisName = axesUsed{j};
-            MarkerData.(markerName).(axisName) = MarkerData.(markerName).(axisName)/1000;
+            AxisSign = 1;
+            if strcmpi(condition, 'sls') && strcmp(axisName, 'Y')
+                AxisSign = -1;
+            end
+            MarkerData.(markerName).(axisName) = ...
+                AxisSign .* MarkerData.(markerName).(axisName) ./ 1000;
         end
 
         allAxes = {'X', 'Y', 'Z'};

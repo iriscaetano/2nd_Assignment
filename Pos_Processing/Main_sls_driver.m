@@ -14,7 +14,7 @@ ResultsFolder = fullfile(ProjectFolder, ...
     'MuboDAP outputs', 'SLS');
 
 FunctionsFolder = fullfile(ProjectFolder, ...
-    'Post_Processing', 'Functions');
+    'Pos_Processing');
 
 FiguresFolder = fullfile(ResultsFolder, 'Figures');
 
@@ -34,6 +34,10 @@ ForceFile = fullfile(ProjectFolder, ...
     'Pre_Processing', 'Pre_Processing', ...
     'Results', 'FilteredForcePlateData.mat');
 
+GeneratedInputFolder = fullfile(ProjectFolder, ...
+    'Pre_Processing', 'Pre_Processing', 'Results', ...
+    'MuboDAP_Input', 'SLS');
+
 BodyMass = 66.2;
 
 % Analysis configuration
@@ -47,8 +51,8 @@ JointNames = { ...
 ForceVariables = {'Fx','Fy','FR'};
 
 % Post-processing filter configuration
-FilterOrder = 2;
-CutoffFrequency = 6; % Hz
+FilterOrder = 4;
+CutoffFrequency = 6.5; % Preserve observed SLS balance content up to 6 Hz.
 
 %% ========================================================
 %  2. IMPORT MUBODAP RESULTS
@@ -62,6 +66,11 @@ if ~isfile(JNTFile) || ~isfile(OUTFile)
     error('MuboDAP input files were not found in %s.', ...
         ResultsFolder);
 end
+
+RequireFreshMuboDAPOutputs(GeneratedInputFolder, ResultsFolder, ...
+    'MuboDAP_input_DriverActuation.txt', ...
+    {'MuboDAP_input_DriverActuation.jnt', ...
+     'MuboDAP_input_DriverActuation.out'});
 
 Results = ImportMuboDAPResults(JNTFile, OUTFile);
 
@@ -89,16 +98,10 @@ MetricsTable = CreateJointMetricsTable(JointMetrics);
 
 disp(MetricsTable);
 
+PlotJointForces(JointMetrics, JointNames, FiguresFolder, 'SLS');
+
 writetable(MetricsTable, ...
     fullfile(ResultsFolder, 'JointMetrics_AllFrames.csv'));
-
-%% ========================================================
-%  5. PLOT ORIGINAL JOINT FORCES
-% =========================================================
-
-fprintf('\nGenerating original joint force plots...\n');
-
-PlotJointForces(JointMetrics, JointNames, FiguresFolder);
 
 %% ========================================================
 %  6. LOAD FP3 CONTACT DATA
@@ -226,11 +229,6 @@ if CutoffFrequency >= Fs/2
     error('Filter cutoff frequency must be below Nyquist frequency.');
 end
 
-%% FILTER SETTINGS
-
-FilterOrder = 4;
-CutoffFrequency = 2; % Hz
-
 [b,a] = butter(FilterOrder, ...
     CutoffFrequency/(Fs/2), 'low');
 
@@ -335,6 +333,29 @@ for i = 1:NumberOfRepetitions
 
 end
 
+%% MEAN CURVE ACROSS THE FOUR REPETITIONS
+
+for j = 1:numel(JointNames)
+
+    JointName = JointNames{j};
+
+    for v = 1:numel(ForceVariables)
+
+        VariableName = ForceVariables{v};
+        RepetitionCurves = zeros(NumberOfRepetitions, NPoints);
+
+        for i = 1:NumberOfRepetitions
+            RepetitionCurves(i,:) = NormalizedSLS.Repetition(i). ...
+                Joints.(JointName).(VariableName).Filtered;
+        end
+
+        NormalizedSLS.Mean.Joints.(JointName).(VariableName) = ...
+            mean(RepetitionCurves, 1);
+        NormalizedSLS.StandardDeviation.Joints.(JointName). ...
+            (VariableName) = std(RepetitionCurves, 0, 1);
+    end
+end
+
 
 %% ========================================================
 %  10. PLOT FILTERED NORMALIZED SIGNALS
@@ -344,6 +365,12 @@ fprintf('\n====================================\n');
 fprintf('GENERATING FILTERED SLS PLOTS\n');
 fprintf('====================================\n');
 
+RepetitionColors = [ ...
+    0.55 0.68 0.79
+    0.78 0.63 0.49
+    0.60 0.72 0.58
+    0.69 0.62 0.75];
+
 for j = 1:numel(JointNames)
 
     JointName = JointNames{j};
@@ -352,9 +379,9 @@ for j = 1:numel(JointNames)
 
         VariableName = ForceVariables{v};
 
-        figure('Name', ...
+        Figure = figure('Name', ...
             ['SLS ' JointName ' ' VariableName], ...
-            'Color','w');
+            'Color','w', 'Position', [100 100 1000 620]);
 
         hold on;
 
@@ -364,30 +391,41 @@ for j = 1:numel(JointNames)
                 Joints.(JointName).(VariableName).Filtered;
 
             plot(TimePercent, FilteredSignal, ...
-                'LineWidth',1.8, ...
+                'Color', RepetitionColors(i,:), ...
+                'LineWidth',1.4, ...
                 'DisplayName',sprintf('Repetition %d',i));
 
         end
 
-        xlabel('Normalized Repetition (%)');
-        ylabel([VariableName ' (N)']);
+        plot(TimePercent, NormalizedSLS.Mean.Joints.(JointName). ...
+            (VariableName), 'Color', [0.08 0.20 0.35], ...
+            'LineWidth', 3, 'DisplayName', 'Mean of 4 repetitions');
 
-        title(['SLS - ' JointName ' - ' VariableName]);
+        xlabel('Single-leg squat cycle (%)');
+        ylabel([VariableName ' force (N)']);
+
+        title(['SLS - ' strrep(JointName, '_', ' ') ' - ' VariableName]);
 
         legend('Location','best');
 
         xlim([0 100]);
         xticks(0:10:100);
+        set(gca, 'FontName', 'Arial', 'FontSize', 12, ...
+            'LineWidth', 1, 'TickDir', 'out');
+        CurrentAxes = gca;
+        CurrentAxes.Toolbar.Visible = 'off';
 
         grid on;
         box on;
 
         hold off;
 
-        exportgraphics(gcf, ...
-            fullfile(FiguresFolder, ...
+        exportgraphics(Figure, fullfile(FiguresFolder, ...
             ['SLS_' JointName '_' VariableName '_Filtered.png']), ...
-            'Resolution',300);
+            'Resolution', 300);
+        exportgraphics(Figure, fullfile(FiguresFolder, ...
+            ['SLS_' JointName '_' VariableName '_Filtered.pdf']), ...
+            'ContentType', 'vector');
 
     end
 
@@ -458,6 +496,35 @@ writetable(NormalizedSummary, ...
     fullfile(ResultsFolder, ...
     'SLS_NormalizedRepetitionSummary_Filtered.csv'));
 
+MeanSummaryRows = cell(numel(JointNames) * numel(ForceVariables), 7);
+MeanSummaryIndex = 0;
+
+for j = 1:numel(JointNames)
+
+    JointName = JointNames{j};
+
+    for v = 1:numel(ForceVariables)
+
+        VariableName = ForceVariables{v};
+        Signal = NormalizedSLS.Mean.Joints.(JointName).(VariableName);
+
+        [MaxValue, MaxIndex] = max(Signal);
+        [MinValue, MinIndex] = min(Signal);
+
+        MeanSummaryIndex = MeanSummaryIndex + 1;
+        MeanSummaryRows(MeanSummaryIndex,:) = { ...
+            JointName, VariableName, MinValue, MaxValue, mean(Signal), ...
+            TimePercent(MaxIndex), TimePercent(MinIndex)};
+    end
+end
+
+NormalizedMeanSummary = cell2table(MeanSummaryRows, ...
+    'VariableNames', {'Joint','Variable','Min_N','Max_N','Mean_N', ...
+    'MaxAtPercent','MinAtPercent'});
+
+writetable(NormalizedMeanSummary, fullfile(ResultsFolder, ...
+    'SLS_NormalizedMeanSummary_Filtered.csv'));
+
 %% ========================================================
 %  12. SAVE COMPLETE RESULTS
 % =========================================================
@@ -475,7 +542,8 @@ save(fullfile(ResultsFolder, ...
     'Repetitions', ...
     'RepetitionInfo', ...
     'NormalizedSLS', ...
-    'NormalizedSummary');
+    'NormalizedSummary', ...
+    'NormalizedMeanSummary');
 
 fprintf('\n====================================\n');
 fprintf('SLS POST-PROCESSING COMPLETED\n');

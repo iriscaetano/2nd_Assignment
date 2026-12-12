@@ -17,7 +17,7 @@ fprintf('============================================\n\n');
 ProjectFolder = fileparts(fileparts(mfilename('fullpath')));
 
 PostProcessingFolder = fullfile(ProjectFolder, 'Post_Processing');
-FunctionsFolder = fullfile(PostProcessingFolder, 'Functions');
+FunctionsFolder = fileparts(mfilename('fullpath'));
 
 MuboDAPFolder = fullfile(ProjectFolder, ...
     'MuboDAP outputs', 'Gait');
@@ -75,6 +75,9 @@ SamplingFrequency_MuboDAP = 100;
 SamplingFrequency_EMG = 2000;
 
 NPoints = 101;
+% Right gait cycle: FP2 initial contact to the next right heel strike.
+CycleStart = 10.400;
+CycleEnd = 11.440;
 
 MuscleNames = { ...
     'R_GastMed', ...
@@ -110,8 +113,9 @@ ActivationData = ExtractMuscleActivation( ...
 
 %% 7. TEMPORAL ALIGNMENT
 
-% EMG time starts at 0 s, corresponding to the first MuboDAP instant.
-EMGTimeOffset = 10.390;
+% The model includes a pre-contact sample at 10.390 s; align the zero-based
+% EMG segment to initial contact, not to that preceding model sample.
+EMGTimeOffset = CycleStart - EMGData.Time(1);
 
 EMGData.TimeAligned = EMGData.Time + EMGTimeOffset;
 
@@ -126,7 +130,8 @@ fprintf('EMG:     %.4f - %.4f s\n', ...
 fprintf('\nAligning and normalizing muscle signals...\n');
 
 ComparisonData = CompareMuscleSignals( ...
-    ActivationData, EMGData, MuscleNames, EMGTimeOffset);
+    ActivationData, EMGData, MuscleNames, EMGTimeOffset, ...
+    CycleStart, CycleEnd, NPoints);
 
 %% 9. PLOT COMPARISONS
 

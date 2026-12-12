@@ -16,6 +16,7 @@ BodyNames = {Model.Bodies.Name};
 L_Trunk  = Model.Bodies(strcmp(BodyNames, 'Trunk')).Length;
 L_RThigh = Model.Bodies(strcmp(BodyNames, 'R_Thigh')).Length;
 L_RLeg   = Model.Bodies(strcmp(BodyNames, 'R_Leg')).Length;
+L_RFoot  = Model.Bodies(strcmp(BodyNames, 'R_Foot')).Length;
 L_LThigh = Model.Bodies(strcmp(BodyNames, 'L_Thigh')).Length;
 L_LLeg   = Model.Bodies(strcmp(BodyNames, 'L_Leg')).Length;
 
@@ -23,10 +24,19 @@ L_LLeg   = Model.Bodies(strcmp(BodyNames, 'L_Leg')).Length;
 Theta_Trunk  = OrientationResults.Trunk.ThetaUnwrapped(:);
 Theta_RThigh = OrientationResults.R_Thigh.ThetaUnwrapped(:);
 Theta_RLeg   = OrientationResults.R_Leg.ThetaUnwrapped(:);
+Theta_RFoot  = OrientationResults.R_Foot.ThetaUnwrapped(:);
 Theta_LThigh = OrientationResults.L_Thigh.ThetaUnwrapped(:);
 Theta_LLeg   = OrientationResults.L_Leg.ThetaUnwrapped(:);
 
+X_Trunk_CoM = DriverData.Trunk.X.Values(:);
 Z_Trunk_CoM = DriverData.Trunk.Z.Values(:);
+
+% Reconstruct the right metatarsal point for the planted support foot.
+X_MidHip_Rigid = X_Trunk_CoM + 0.5 * L_Trunk .* cos(Theta_Trunk);
+X_RMeta_Rigid = X_MidHip_Rigid ...
+    + L_RThigh .* cos(Theta_RThigh) ...
+    + L_RLeg .* cos(Theta_RLeg) ...
+    + L_RFoot .* cos(Theta_RFoot);
 
 % Posição vertical do MidHip (Trunk definido de MidShoulder para MidHip, CoM = 0.5)
 Z_MidHip_Rigid = Z_Trunk_CoM + 0.5 * L_Trunk .* sin(Theta_Trunk);
@@ -43,6 +53,9 @@ Z_Ref_L = mean(StaticLandmarkData.Points.L_Ankle.Z, 'omitnan');
 switch lower(Movement)
     case 'sls'
         % No SLS, o pé direito está sempre em contacto com o chão
+        HorizontalCorrection = X_RMeta_Rigid(1) - X_RMeta_Rigid;
+        DriverData.Trunk.X.Values = X_Trunk_CoM + HorizontalCorrection;
+
         DeltaZ = Z_Ref_R - Z_RAnkle_Rigid;
 
         % O DeltaZ bruto mistura duas coisas:
@@ -81,5 +94,10 @@ DriverData.Trunk.Z.Values = Z_Trunk_CoM + DeltaZ;
 
 fprintf('Trunk Z corrected for %s (Max vertical shift: %.4f m)\n', ...
     Movement, max(abs(DeltaZ)));
+
+if strcmpi(Movement, 'SLS')
+    fprintf('SLS support metatarsal anchored (Max horizontal shift: %.4f m)\n', ...
+        max(abs(HorizontalCorrection)));
+end
 
 end
