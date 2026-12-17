@@ -79,9 +79,9 @@ function ColumnMap = GetMuboDAPColumnMap()
     };
 
     % Body order obtained from the JNT file header
-    DriverBodyA = [2 2 2 1 3 4 5 6 7 8 9 10 11 12 13 14];
+    DriverBodyA = [2 2 2 2 2 2 3 4 2 2 7 8 9 10 11 12];
 
-    DriverBodyB = [NaN NaN NaN 2 2 2 3 4 2 2 7 8 9 10 11 12];
+    DriverBodyB = [NaN NaN NaN 1 3 4 5 6 7 8 9 10 11 12 13 14];
 
     ColumnMap.Drivers = struct([]);
 
@@ -107,7 +107,7 @@ function ColumnMap = GetMuboDAPColumnMap()
         else
 
             % Anatomical drivers: two bodies per driver
-            BlockA = 29 + 2*(i-4);
+            BlockA = 30 + 2*(i-4);
             BlockB = BlockA + 1;
 
             ColumnA = 2 + (BlockA-1)*3;

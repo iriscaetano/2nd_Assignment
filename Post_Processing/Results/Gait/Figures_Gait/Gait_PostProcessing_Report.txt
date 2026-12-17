@@ -1,0 +1,52 @@
+GAIT SCIENTIFIC POST-PROCESSING
+
+Marker cutoff rows: 38 (individual X and Z coordinates).
+Force cutoff rule: selected residual cutoffs are applied per platform and per component. No shared maximum is applied.
+Force cutoff rows: 9 (Fx, Fy, Fz for each platform).
+
+GRF mapping: exported horizontal force is global Fx; exported vertical force is global Fz, mapped to MuboDAP in-plane Fy. Signs are retained from the existing global transformation.
+
+Force component cutoff frequencies (Hz):
+FP1 Fx: 17.675112
+FP1 Fy: 10.168018
+FP1 Fz: 22.451183
+FP2 Fx: 17.024005
+FP2 Fy: 13.344828
+FP2 Fz: 9.714809
+FP3 Fx: 21.675978
+FP3 Fy: 14.048063
+FP3 Fz: 10.196879
+
+Recorded force-plate contact intervals:
+FP1 (Left): 10.360-10.500 s; 15 samples; censored start=1, end=0
+FP2 (Right): 10.400-10.990 s; 60 samples; censored start=0, end=0
+FP3 (Left): 10.900-11.460 s; 57 samples; censored start=0, end=1
+
+Only the uncensored FP2 right-foot contact is normalized from its first to last detected contact sample as 0-100% stance; this is not a full gait cycle. FP1 left contact is censored at the trimmed start and FP3 left contact is censored at the trimmed end. Platform contacts are not merged into a cycle.
+GRF is mapped linearly to 0-100% of the detected FP2 right stance. Force samples are not resampled. Gait_GRF.csv is in N/kg with the reference axes Fx=-2..2 and Fz=0..12 N/kg; Gait_GRF_BW.csv uses dimensionless BW axes (Fx=-0.2..0.2, Fz=0..1.25) and includes a body-weight reference line. Actual Time_s is retained in both files; raw N values are in Gait_GRF_RightStance_N.csv. The x-axis is stance, not full stride.
+RMS EMG is available in microvolts, but no acquisition synchronization event is documented; it is plotted on its file-relative time axis and is not overlaid with MuboDAP activation.
+
+Driver Actuation outputs match current input: 0
+Muscle Actuation outputs match current input: 0
+Saved Driver outputs explicitly used for stance moments: 0
+
+Generated figures:
+- Gait_Marker_Cutoff_Frequencies
+- Gait_Force_Cutoff_Frequencies
+- Gait_GRF
+- Gait_GRF_BW
+- Gait_EMG_RMS
+
+Skipped figures:
+- Gait_Joint_Moments: Driver Actuation outputs do not match current inputs
+- Gait_Joint_Reaction_Forces: Driver Actuation outputs do not match current inputs
+- Right-stance joint moment digitizer figures: Driver Actuation outputs do not match current inputs
+- Gait_Muscle_Forces: Muscle Actuation outputs do not match current inputs
+- Gait_Muscle_Activation: Muscle Actuation outputs do not match current inputs
+
+Limitations:
+- MuboDAP .jnt/.msk outputs are used only when their input files and timestamps match current generated inputs by default. Explicit UseExistingDriverOutputs=true permits only the stance-moment plots after structural and event-time validation.
+- Right-stance comparison CSVs use angular Driver reaction moments, not revolute-joint constraint Mom values. Their signs follow the documented joint-angle conventions: hip/knee extension positive and ankle plantarflexion positive. The .jnt header does not state units; N m is inferred from SI model inputs.
+- Right stance is mapped to 0-60% stride to match the literature toe-off axis; no experimental swing or full gait cycle is inferred. The full-record Gait_Joint_Moments output remains a constraint reaction on Body A and is not the net joint moment used for comparison.
+- Joint reaction forces are constraint reactions on Body A, not muscle forces or ground contact forces.
+- EMG is not overlaid with MuboDAP because temporal synchronization is not documented.

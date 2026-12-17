@@ -1,0 +1,216 @@
+function Summary = plotGaitJointMomentComparisons()
+% Compare MuboDAP right-stance moments with digitized literature curves.
+
+FunctionFolder = fileparts(mfilename('fullpath'));
+ProjectFolder = fileparts(FunctionFolder);
+FigureRoot = fullfile( ...
+    ProjectFolder, 'Post_Processing', 'Results', 'Gait', 'Figures_Gait');
+DataFolder = fullfile(FigureRoot, 'Data_Gait');
+PdfFolder = fullfile(FigureRoot, 'PDF');
+PngFolder = fullfile(FigureRoot, 'PNG');
+Folders = {DataFolder, PdfFolder, PngFolder};
+for i = 1:numel(Folders)
+    if ~isfolder(Folders{i})
+        mkdir(Folders{i});
+    end
+end
+
+BodyMassKg = 66.2;
+LiteratureToeOffStridePercent = 60;
+JointKeys = {'R_Hip', 'R_Knee', 'R_Ankle'};
+JointLabels = {'Hip', 'Knee', 'Ankle'};
+LiteratureFiles = { ...
+    'hip_moment_gait_groundtruth.csv', ...
+    'knee_moment_gait_groundtruth.csv', ...
+    'ankle_moment_groundtruth.csv'};
+ExperimentalFiles = { ...
+    'Gait_Hip_Moment_Right_Stance.csv', ...
+    'Gait_Knee_Moment_Right_Stance.csv', ...
+    'Gait_Ankle_Moment_Right_Stance.csv'};
+Summary = struct();
+Summary.GeneratedFigures = cell(1, numel(JointKeys));
+Summary.GeneratedData = cell(1, 2*numel(JointKeys));
+Summary.LiteratureSourceNotes = cell(1, numel(JointKeys));
+Summary.StanceMapping = sprintf( ...
+    ['Literature interval 0-%.0f%% stride mapped to 0-100%% stance; ' ...
+     'no swing is inferred.'], ...
+    LiteratureToeOffStridePercent);
+Summary.MomentNormalization = ...
+    sprintf('MuboDAP net driver moment divided by body mass %.1f kg.', ...
+    BodyMassKg);
+
+for i = 1:numel(JointKeys)
+    LiteraturePath = fullfile(FunctionFolder, LiteratureFiles{i});
+    ExperimentalPath = fullfile(DataFolder, ExperimentalFiles{i});
+    if ~isfile(LiteraturePath)
+        error('Literature CSV not found: %s', LiteraturePath);
+    end
+    if ~isfile(ExperimentalPath)
+        error('Experimental stance CSV not found: %s', ExperimentalPath);
+    end
+
+    Literature = readEuropeanTwoColumnCSV(LiteraturePath);
+    Literature = sortrows(Literature, 1);
+    if any(diff(Literature(:,1)) <= 0) || ...
+            Literature(1,1) < 0 || Literature(end,1) > 100
+        error('Invalid stride-percent data in %s.', LiteratureFiles{i});
+    end
+
+    Literature = Literature( ...
+        Literature(:,1) <= LiteratureToeOffStridePercent, :);
+    if size(Literature,1) < 2 || ...
+            Literature(1,1) > 2 || ...
+            Literature(end,1) < LiteratureToeOffStridePercent-3
+        error('Literature data do not cover the expected stance interval: %s', ...
+            LiteratureFiles{i});
+    end
+    LiteratureStancePercent = ...
+        100*Literature(:,1)/LiteratureToeOffStridePercent;
+
+    Experimental = readtable(ExperimentalPath);
+    MomentVariable = ...
+        [JointKeys{i}, '_NetJointMoment_MuboDAPOutput'];
+    RequiredVariables = {'StancePercent', MomentVariable};
+    if ~all(ismember(RequiredVariables, ...
+            Experimental.Properties.VariableNames))
+        error('Experimental CSV has unexpected columns: %s', ...
+            ExperimentalPath);
+    end
+    ExperimentalStancePercent = Experimental.StancePercent;
+    ExperimentalMoment = Experimental.(MomentVariable);
+    if numel(ExperimentalStancePercent) < 2 || ...
+            any(~isfinite(ExperimentalStancePercent)) || ...
+            any(~isfinite(ExperimentalMoment)) || ...
+            any(diff(ExperimentalStancePercent) <= 0) || ...
+            ExperimentalStancePercent(1) > 1 || ...
+            ExperimentalStancePercent(end) < 99
+        error('Experimental stance data must cover 0-100%%: %s', ...
+            ExperimentalPath);
+    end
+
+    ExperimentalMomentNmPerKg = ExperimentalMoment/BodyMassKg;
+    LiteratureMomentNmPerKg = Literature(:,2);
+
+    LiteratureTable = table(LiteratureStancePercent, ...
+        LiteratureMomentNmPerKg, ...
+        'VariableNames', {'StancePercent', 'Moment_Nm_per_kg'});
+    ExperimentalTable = table(ExperimentalStancePercent, ...
+        ExperimentalMomentNmPerKg, ...
+        'VariableNames', {'StancePercent', 'Moment_Nm_per_kg'});
+
+    FigureName = ['Gait_', JointLabels{i}, ...
+        '_Moment_Literature_Comparison'];
+    LiteratureDataName = ['Gait_', JointLabels{i}, ...
+        '_Moment_Literature_Stance'];
+    ExperimentalDataName = ['Gait_', JointLabels{i}, ...
+        '_Moment_Experimental_Stance_Nm_per_kg'];
+    if ismember(JointKeys{i}, {'R_Hip', 'R_Ankle'})
+        LiteratureCurveLabel = 'Literature (digitized, approx.)';
+        Summary.LiteratureSourceNotes{i} = ...
+            ['Approximate pixel digitization of the supplied ' ...
+             lower(JointLabels{i}), ' moment panel; see the matching ' ...
+             '_moment_groundtruth_source.txt file.'];
+    else
+        LiteratureCurveLabel = 'Literature (digitized)';
+        Summary.LiteratureSourceNotes{i} = ...
+            'Read from the corresponding literature ground-truth CSV.';
+    end
+    writetable(LiteratureTable, ...
+        fullfile(DataFolder, [LiteratureDataName, '.csv']));
+    writetable(ExperimentalTable, ...
+        fullfile(DataFolder, [ExperimentalDataName, '.csv']));
+
+    Figure = plotMomentComparison( ...
+        LiteratureStancePercent, LiteratureMomentNmPerKg, ...
+        ExperimentalStancePercent, ExperimentalMomentNmPerKg, ...
+        JointLabels{i}, LiteratureCurveLabel);
+    exportMomentFigure(Figure, FigureName, PdfFolder, PngFolder);
+    close(Figure);
+
+    Summary.GeneratedFigures{i} = FigureName;
+    Summary.GeneratedData{2*i-1} = LiteratureDataName;
+    Summary.GeneratedData{2*i} = ExperimentalDataName;
+end
+
+fprintf(['Joint-moment comparison completed. Experimental stance was ' ...
+    'compared over 0-100%% stance. The literature 0-%.0f%% stride interval ' ...
+    'was mapped to stance; no swing was inferred. Experimental net driver ' ...
+    'moments were divided by %.1f kg.\n'], ...
+    LiteratureToeOffStridePercent, BodyMassKg);
+fprintf(['MuboDAP driver moments use the documented anatomical sign ' ...
+    'conventions; their N m unit is inferred from SI model inputs.\n']);
+fprintf(['Hip and ankle literature curves are approximate digitizations of ' ...
+    'the user-provided figure; source notes accompany their CSVs.\n']);
+end
+
+function Data = readEuropeanTwoColumnCSV(FilePath)
+Lines = strtrim(readlines(FilePath));
+Lines(Lines == "") = [];
+Parts = split(Lines, ';');
+if size(Parts,2) ~= 2
+    error('Expected two semicolon-separated columns in %s.', FilePath);
+end
+Parts = strrep(Parts, ',', '.');
+Data = str2double(Parts);
+if size(Data,1) < 2 || any(~isfinite(Data(:)))
+    error('Invalid or insufficient numeric data in %s.', FilePath);
+end
+end
+
+function Figure = plotMomentComparison( ...
+        LiteratureX, LiteratureY, ExperimentalX, ExperimentalY, ...
+        JointLabel, LiteratureCurveLabel)
+Figure = figure('Name', ['Gait ', JointLabel, ' moment comparison'], ...
+    'Color', 'w', 'Units', 'centimeters', ...
+    'Position', [2 2 17.5 12], 'ToolBar', 'none', 'MenuBar', 'none');
+Axes = axes(Figure);
+hold(Axes, 'on');
+yline(Axes, 0, '-', 'Color', [0.65 0.65 0.65], ...
+    'LineWidth', 0.7, 'HandleVisibility', 'off');
+plot(Axes, LiteratureX, LiteratureY, 'k--', ...
+    'LineWidth', 1.3, ...
+    'DisplayName', [LiteratureCurveLabel, ', stance']);
+plot(Axes, ExperimentalX, ExperimentalY, '-', ...
+    'Color', 'k', 'LineWidth', 1.3, ...
+    'DisplayName', 'MuboDAP (right stance)');
+hold(Axes, 'off');
+
+xlim(Axes, [0 100]);
+xticks(Axes, 0:10:100);
+switch JointLabel
+    case {'Hip', 'Knee'}
+        MomentLimits = [-1 1];
+        MomentTicks = -1:0.5:1;
+    case 'Ankle'
+        MomentLimits = [0 2];
+        MomentTicks = 0:0.5:2;
+    otherwise
+        error('Unsupported joint label: %s', JointLabel);
+end
+if min([LiteratureY(:); ExperimentalY(:)]) < MomentLimits(1) || ...
+        max([LiteratureY(:); ExperimentalY(:)]) > MomentLimits(2)
+    error('%s moment data exceed the reference figure axis limits.', ...
+        JointLabel);
+end
+ylim(Axes, MomentLimits);
+yticks(Axes, MomentTicks);
+xlabel(Axes, 'Stance phase (%)');
+ylabel(Axes, 'Moment / body mass (N m/kg)');
+title(Axes, [JointLabel, ' joint moment']);
+legend(Axes, 'Location', 'northoutside', ...
+    'Orientation', 'horizontal', 'Box', 'off');
+set(Axes, 'FontName', 'Times New Roman', 'FontSize', 9, ...
+    'LineWidth', 0.75, 'TickDir', 'out', 'Box', 'off', ...
+    'Color', 'w', 'XColor', 'k', 'YColor', 'k');
+grid(Axes, 'off');
+set(findall(Figure, '-property', 'FontName'), ...
+    'FontName', 'Times New Roman');
+set(findall(Figure, '-property', 'FontSize'), 'FontSize', 9);
+end
+
+function exportMomentFigure(Figure, Name, PdfFolder, PngFolder)
+set(Figure, 'PaperUnits', 'centimeters', 'PaperSize', [17.5 12], ...
+    'PaperPosition', [0 0 17.5 12], 'PaperPositionMode', 'manual');
+print(Figure, fullfile(PdfFolder, [Name, '.pdf']), '-dpdf', '-vector');
+print(Figure, fullfile(PngFolder, [Name, '.png']), '-dpng', '-r600');
+end

@@ -1,0 +1,13 @@
+Ankle literature moment digitization
+
+Source: ankle panel in the user-provided image image-1797439087188.png.
+The solid plantarflexor curve was traced approximately from the available
+low-resolution screenshot. The horizontal axis was calibrated to 0-60% stride
+using the plotted 0% and toe-off (60%) locations. The vertical values were
+read from the plotted 0, 1, and 2 ticks and are reported in N m/kg, as labeled
+by the source figure's moment-per-body-mass axis.
+
+The CSV contains the approximate central solid curve through toe-off. It is
+not the original study's numeric data and should not be treated as an exact
+digitization. The original source image's raster resolution limits precision.
+No sign inversion or extrapolation beyond toe-off was applied.

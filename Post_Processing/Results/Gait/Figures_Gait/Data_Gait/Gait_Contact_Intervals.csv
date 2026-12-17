@@ -1,0 +1,4 @@
+Platform,Side,StartTime_s,EndTime_s,ContactSamples,CensoredAtTrimStart,CensoredAtTrimEnd
+FP1,Left,10.36,10.5,15,1,0
+FP2,Right,10.4,10.99,60,0,0
+FP3,Left,10.9,11.46,57,0,1
